@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-# Add a Sitemap: line once the production domain is known.
+Sitemap: https://terrapulse-atlas.pages.dev/sitemap.xml

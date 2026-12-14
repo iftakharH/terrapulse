@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "title": "TerraPulse Climate Series",
+    "version": "1.1.0",
+    "period": {
+      "start": 1950,
+      "end": 2024,
+      "step": "irregular key years",
+      "interpolation": "linear"
+    },
+    "units": {
+      "co2": "ppm",
+      "temp": "°C",
+      "ice": "million km²",
+      "forest": "million km²"
+    },
+    "labels": {
+      "co2": "Atmospheric CO₂",
+      "temp": "Global temperature anomaly",
+      "ice": "Arctic sea-ice minimum",
+      "forest": "Global forest cover"
+    },
+    "baseline": {
+      "year": 1950,
+      "co2": 311.3,
+      "temp": -0.17,
+      "ice": 7.6,
+      "forest": 47.9
+    },
+    "sources": [
+      {
+        "metric": "co2",
+        "name": "NOAA Global Monitoring Laboratory — Mauna Loa record spliced with ice-core data",
+        "url": "https://gml.noaa.gov/ccgg/trends/"
+      },
+      {
+        "metric": "temp",
+        "name": "NASA GISS Surface Temperature Analysis (GISTEMP v4), 1951–1980 baseline",
+        "url": "https://data.giss.nasa.gov/gistemp/"
+      },
+      {
+        "metric": "ice",
+        "name": "NSIDC Sea Ice Index — September Arctic minimum, pre-1979 indicative reconstruction",
+        "url": "https://nsidc.org/data/seaice_index"
+      },
+      {
+        "metric": "forest",
+        "name": "FAO Global Forest Resources Assessment — 1990–2020 anchored to FRA 2020, pre-1990 indicative reconstruction",
+        "url": "https://www.fao.org/forest-resources-assessment/"
+      }
+    ],
+    "note": "Key-year anchors are rounded for visualisation and interpolated linearly. Pre-satellite sea-ice and pre-1990 forest figures are indicative reconstructions, not direct observations. Values at anchor years are best estimates; not every metric is measured at every anchor."
+  },
+  "series": [
+    { "year": 1950, "co2": 311.3, "temp": -0.17, "ice": 7.60, "forest": 47.9 },
+    { "year": 1955, "co2": 313.4, "temp": -0.14, "ice": 7.52, "forest": 47.4 },
+    { "year": 1960, "co2": 316.9, "temp": -0.03, "ice": 7.44, "forest": 46.9 },
+    { "year": 1965, "co2": 320.2, "temp": -0.11, "ice": 7.35, "forest": 46.4 },
+    { "year": 1970, "co2": 325.7, "temp": 0.03, "ice": 7.25, "forest": 45.9 },
+    { "year": 1975, "co2": 331.1, "temp": -0.01, "ice": 7.12, "forest": 45.4 },
+    { "year": 1980, "co2": 338.7, "temp": 0.27, "ice": 7.01, "forest": 44.9 },
+    { "year": 1985, "co2": 346.1, "temp": 0.12, "ice": 6.82, "forest": 43.7 },
+    { "year": 1990, "co2": 354.4, "temp": 0.45, "ice": 6.28, "forest": 42.4 },
+    { "year": 1995, "co2": 360.9, "temp": 0.45, "ice": 5.94, "forest": 42.1 },
+    { "year": 1998, "co2": 366.7, "temp": 0.61, "ice": 5.72, "forest": 42.0 },
+    { "year": 2000, "co2": 369.6, "temp": 0.42, "ice": 5.63, "forest": 41.9 },
+    { "year": 2005, "co2": 379.8, "temp": 0.68, "ice": 5.31, "forest": 41.5 },
+    { "year": 2010, "co2": 389.9, "temp": 0.72, "ice": 4.93, "forest": 41.1 },
+    { "year": 2012, "co2": 393.8, "temp": 0.65, "ice": 3.57, "forest": 41.0 },
+    { "year": 2015, "co2": 400.8, "temp": 0.90, "ice": 4.43, "forest": 40.9 },
+    { "year": 2016, "co2": 404.2, "temp": 1.02, "ice": 4.72, "forest": 40.8 },
+    { "year": 2020, "co2": 414.2, "temp": 1.02, "ice": 3.92, "forest": 40.6 },
+    { "year": 2023, "co2": 421.1, "temp": 1.17, "ice": 4.23, "forest": 40.5 },
+    { "year": 2024, "co2": 424.9, "temp": 1.28, "ice": 4.28, "forest": 40.4 }
+  ]
+}

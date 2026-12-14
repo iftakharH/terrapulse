@@ -1,0 +1,3081 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>TerraPulse — A Climate Atlas, 1950–2024</title>
+<meta name="description" content="TerraPulse is an interactive 3D atlas of the climate record: atmospheric CO₂, global temperature anomaly, Arctic sea ice and forest cover, 1950–2024." />
+<meta name="theme-color" content="#03060e" />
+<meta property="og:title" content="TerraPulse — A Climate Atlas" />
+<meta property="og:description" content="Scrub seventy-four years of climate data across a living 3D Earth." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='30%25'%3E%3Cstop offset='0' stop-color='%237ff3ff'/%3E%3Cstop offset='0.55' stop-color='%232f8fff'/%3E%3Cstop offset='1' stop-color='%23051020'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Cellipse cx='32' cy='32' rx='30' ry='10' fill='none' stroke='%23a9ecff' stroke-opacity='.55' stroke-width='2'/%3E%3C/svg%3E" />
+
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="preconnect" href="https://unpkg.com" crossorigin />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+<style>
+/* =========================================================================
+   TerraPulse — design tokens
+   ========================================================================= */
+:root{
+  color-scheme:dark;
+  --ink:#e9f2ff;
+  --muted:#8ea4bf;
+  --faint:#5b6e88;
+  --cyan:#5ce1ff;
+  --amber:#ffb257;
+  --green:#66f0a6;
+  --red:#ff6f6f;
+  --stroke:rgba(126,190,255,.16);
+  --stroke-strong:rgba(126,190,255,.28);
+  --glass:linear-gradient(158deg, rgba(11,21,37,.88), rgba(4,8,16,.78));
+  --shadow:0 30px 70px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.06);
+  --radius:18px;
+  --sans:"Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --pad:26px;
+  --hud-gap:14px;
+  --hud-top:128px;
+}
+
+*,*::before,*::after{ box-sizing:border-box; }
+html,body{ height:100%; }
+html{ -webkit-text-size-adjust:100%; }
+body{
+  margin:0;
+  background:
+    radial-gradient(1100px 700px at 50% 42%, #081727 0%, #040810 46%, #02040a 100%);
+  color:var(--ink);
+  font-family:var(--sans);
+  font-weight:400;
+  overflow:hidden;
+  overscroll-behavior:none;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  -webkit-tap-highlight-color:transparent;
+}
+button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+button:focus-visible,
+input:focus-visible,
+a:focus-visible{ outline:2px solid var(--cyan); outline-offset:3px; }
+a{ color:var(--cyan); text-decoration:none; }
+a:hover{ text-decoration:underline; }
+svg{ display:block; }
+::selection{ background:rgba(92,225,255,.28); color:#fff; }
+
+/* =========================================================================
+   Stage
+   ========================================================================= */
+#app{ position:fixed; inset:0; height:100dvh; overflow:hidden; }
+#scene{
+  position:absolute; inset:0; width:100%; height:100%;
+  display:block; touch-action:none; cursor:grab; outline:none;
+}
+#scene:active{ cursor:grabbing; }
+
+.vignette{
+  position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:
+    radial-gradient(ellipse 82% 72% at 50% 48%, transparent 42%, rgba(2,5,12,.26) 78%, rgba(2,4,10,.72) 100%),
+    linear-gradient(180deg, rgba(2,4,10,.42) 0%, transparent 20%, transparent 76%, rgba(2,4,10,.62) 100%);
+}
+.grain{
+  position:absolute; inset:-40%; z-index:2; pointer-events:none; opacity:.05;
+  mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grainShift 1.1s steps(3) infinite;
+}
+@keyframes grainShift{
+  0%{ transform:translate3d(0,0,0); }
+  33%{ transform:translate3d(-2%,1.4%,0); }
+  66%{ transform:translate3d(1.6%,-1.2%,0); }
+  100%{ transform:translate3d(0,0,0); }
+}
+
+/* Panels */
+.panel{
+  background:var(--glass);
+  border:1px solid var(--stroke);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(22px) saturate(145%);
+  -webkit-backdrop-filter:blur(22px) saturate(145%);
+}
+.is-booting .hud__item{ opacity:0; }
+
+/* =========================================================================
+   HUD shell
+   ========================================================================= */
+.hud{ position:absolute; inset:0; z-index:4; pointer-events:none; }
+.hud > *{ pointer-events:none; }
+.hud__item, .story, .metrics, .timeline, .topbar{ pointer-events:auto; }
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:absolute; top:0; left:0; right:0; z-index:6;
+  display:grid;
+  grid-template-columns:1fr auto;
+  grid-template-areas:"brand actions" "brand layers";
+  align-items:start; justify-content:space-between;
+  column-gap:16px; row-gap:10px;
+  padding:calc(var(--pad) + env(safe-area-inset-top)) calc(var(--pad) + env(safe-area-inset-right)) 0 calc(var(--pad) + env(safe-area-inset-left));
+  user-select:none; -webkit-user-select:none;
+}
+.brand{ grid-area:brand; display:flex; align-items:center; gap:14px; min-width:0; }
+.brand__mark{
+  width:40px; height:40px; flex:none; border-radius:50%;
+  display:grid; place-items:center;
+  background:radial-gradient(circle at 32% 28%, rgba(127,243,255,.38), rgba(47,143,255,.12) 58%, rgba(5,16,32,0) 72%);
+  border:1px solid rgba(126,190,255,.32);
+  box-shadow:0 0 26px -6px rgba(92,225,255,.55), inset 0 0 18px -6px rgba(92,225,255,.5);
+}
+.brand__mark svg{ width:20px; height:20px; color:#c9f4ff; }
+.brand h1{
+  margin:0; font-size:16px; font-weight:600; letter-spacing:.3em; line-height:1;
+  text-transform:uppercase;
+}
+.brand p{
+  margin:7px 0 0; font-family:var(--mono); font-size:9.5px; font-weight:400;
+  letter-spacing:.2em; text-transform:uppercase; color:var(--faint);
+}
+.brand p .sep{ opacity:.5; margin:0 6px; }
+
+.actions{ grid-area:actions; justify-self:end; display:flex; align-items:center; gap:8px; }
+.layers{ grid-area:layers; justify-self:end; display:flex; align-items:center; gap:3px;
+  padding:5px; border-radius:999px;
+  background:rgba(8,15,27,.6); border:1px solid var(--stroke);
+  box-shadow:0 18px 40px -26px #000, inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+}
+.chip{
+  --c:var(--cyan);
+  display:flex; align-items:center; gap:7px;
+  padding:7px 12px; border-radius:999px;
+  font-size:11px; font-weight:500; letter-spacing:.02em; color:var(--muted);
+  white-space:nowrap; transition:color .25s ease, background .25s ease, box-shadow .25s ease;
+}
+.chip .dot{
+  width:6px; height:6px; border-radius:50%; background:currentColor;
+  opacity:.45; transition:opacity .25s ease, box-shadow .25s ease;
+}
+.chip:hover{ color:#dceeff; background:rgba(126,190,255,.07); }
+.chip[aria-pressed="true"]{ color:#f2fbff; background:color-mix(in srgb, var(--c) 13%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent); }
+.chip[aria-pressed="true"] .dot{ opacity:1; color:var(--c); box-shadow:0 0 9px var(--c), 0 0 2px var(--c); }
+.chip[data-layer="co2"]{ --c:var(--amber); }
+.chip[data-layer="ice"]{ --c:var(--cyan); }
+.chip[data-layer="forest"]{ --c:var(--green); }
+.chip[data-layer="cloud"]{ --c:#cfd9ff; }
+
+.icon-btn{
+  width:34px; height:34px; border-radius:50%;
+  display:grid; place-items:center; color:var(--muted);
+  background:rgba(8,15,27,.6); border:1px solid var(--stroke);
+  transition:color .2s ease, border-color .2s ease, background .2s ease, transform .2s ease;
+}
+.icon-btn svg{ width:15px; height:15px; }
+.icon-btn:hover{ color:#eaf6ff; border-color:var(--stroke-strong); background:rgba(18,32,52,.8); transform:translateY(-1px); }
+
+/* ---------- story ---------- */
+.story{
+  position:absolute; left:calc(var(--pad) + env(safe-area-inset-left));
+  top:var(--hud-top); width:min(384px, 30vw);
+  padding:19px 21px 20px;
+  display:flex; flex-direction:column; gap:11px;
+  overflow:hidden;
+}
+.story::before{
+  content:""; position:absolute; inset:0 auto auto 0; width:100%; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(92,225,255,.55), transparent);
+  opacity:.7;
+}
+.story__top{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.eyebrow{
+  display:inline-flex; align-items:center; gap:7px;
+  font-family:var(--mono); font-size:9px; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--faint);
+}
+.eyebrow .pulse{
+  width:5px; height:5px; border-radius:50%; background:var(--cyan);
+  box-shadow:0 0 9px var(--cyan);
+  animation:pulse 2.4s ease-in-out infinite;
+}
+@keyframes pulse{ 0%,100%{ opacity:.4; } 50%{ opacity:1; } }
+.story__era{
+  font-family:var(--mono); font-size:10px; letter-spacing:.1em;
+  color:#a9c4e0; padding:3px 8px; border-radius:999px;
+  border:1px solid var(--stroke); background:rgba(126,190,255,.05);
+}
+.story h2{
+  margin:0; font-size:23px; line-height:1.15; font-weight:500; letter-spacing:-.015em;
+  background:linear-gradient(100deg,#ffffff 12%,#b6e0ff 62%,#6fb8ff 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.story__body{
+  margin:0; font-size:13.2px; line-height:1.65; color:#b8cbe1; font-weight:300;
+  letter-spacing:.002em;
+}
+.story__body span{ will-change:transform,opacity; }
+.story__layer{
+  margin:2px 0 0; padding-top:11px; border-top:1px solid rgba(126,190,255,.11);
+  display:flex; gap:8px; align-items:flex-start;
+  font-family:var(--mono); font-size:10.5px; line-height:1.6; color:#87a3c0;
+}
+.story__layer .dot{
+  width:5px; height:5px; margin-top:5px; flex:none; border-radius:50%;
+  background:var(--cyan); box-shadow:0 0 9px currentColor;
+}
+.story__layer[data-layer="co2"] .dot{ background:var(--amber); }
+.story__layer[data-layer="ice"] .dot{ background:var(--cyan); }
+.story__layer[data-layer="forest"] .dot{ background:var(--green); }
+
+/* ---------- metrics ---------- */
+.metrics{
+  position:absolute; right:calc(var(--pad) + env(safe-area-inset-right));
+  top:var(--hud-top); width:336px;
+  padding:15px 16px 14px;
+  display:flex; flex-direction:column; gap:12px;
+}
+.metrics__head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding-bottom:2px;
+}
+.metrics__head .label{
+  font-family:var(--mono); font-size:9px; letter-spacing:.22em;
+  text-transform:uppercase; color:var(--faint);
+}
+.live{
+  display:inline-flex; align-items:center; gap:6px;
+  font-family:var(--mono); font-size:9px; letter-spacing:.14em; color:#9fdcff;
+  text-transform:uppercase;
+}
+.live i{
+  width:5px; height:5px; border-radius:50%; background:var(--cyan);
+  box-shadow:0 0 8px var(--cyan); animation:pulse 2s ease-in-out infinite;
+}
+.metric{ --accent:var(--cyan); display:flex; flex-direction:column; gap:6px; }
+.metric__head{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.metric__label{
+  font-size:11px; color:#9fb4cd; font-weight:400; letter-spacing:.01em;
+  display:flex; align-items:center; gap:6px;
+}
+.metric__label::before{
+  content:""; width:4px; height:4px; border-radius:50%;
+  background:var(--accent); box-shadow:0 0 7px var(--accent); opacity:.9;
+}
+.metric__value{
+  font-family:var(--mono); font-size:15px; font-weight:500; color:#f0f8ff;
+  letter-spacing:-.02em; display:flex; align-items:baseline; gap:3px;
+}
+.metric__unit{ font-size:9px; font-weight:400; color:var(--faint); letter-spacing:.02em; }
+.bar{
+  position:relative; height:4px; border-radius:99px;
+  background:rgba(126,190,255,.1); overflow:hidden;
+}
+.bar__fill{
+  position:absolute; inset:0 auto 0 0; width:0%;
+  border-radius:99px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 25%, transparent), var(--accent));
+  box-shadow:0 0 12px -2px var(--accent);
+}
+.bar__base{
+  position:absolute; top:-2px; bottom:-2px; width:1px; left:0%;
+  background:rgba(233,242,255,.5);
+}
+.spark-wrap{ position:relative; margin-top:2px; }
+.spark{ width:100%; height:24px; display:block; overflow:visible; }
+.spark__line{ fill:none; stroke:rgba(126,190,255,.16); stroke-width:1; vector-effect:non-scaling-stroke; }
+.spark__line--hot{ stroke:var(--accent); stroke-width:1; stroke-linecap:round; opacity:.62; }
+.spark__marker{
+  position:absolute; width:3px; height:3px; border-radius:50%;
+  background:var(--accent); box-shadow:0 0 5px var(--accent);
+  transform:translate(-50%,-50%); pointer-events:none; left:0; top:50%;
+}
+.metric__foot{
+  display:flex; align-items:center; justify-content:space-between;
+  font-family:var(--mono); font-size:9.5px; letter-spacing:.03em; color:var(--faint);
+}
+.metric__delta{ color:#c3d7ec; }
+.metric__delta.is-bad{ color:#ffb59a; }
+.metric__delta.is-good{ color:#8df3bd; }
+
+/* ---------- timeline ---------- */
+.timeline{
+  position:absolute;
+  left:calc(var(--pad) + env(safe-area-inset-left));
+  right:calc(var(--pad) + env(safe-area-inset-right));
+  bottom:calc(22px + env(safe-area-inset-bottom));
+  padding:13px 20px 11px;
+  display:flex; align-items:center; gap:22px;
+  z-index:6;
+  user-select:none; -webkit-user-select:none;
+}
+.transport{ display:flex; align-items:center; gap:14px; flex:none; }
+.play-btn{
+  position:relative; width:44px; height:44px; border-radius:50%; flex:none;
+  display:grid; place-items:center; color:#031018;
+  background:linear-gradient(160deg,#cdf7ff,#5ce1ff 55%,#2f9fe0);
+  box-shadow:0 0 0 1px rgba(200,245,255,.55) inset, 0 10px 26px -10px rgba(92,225,255,.9), 0 0 30px -8px rgba(92,225,255,.6);
+  transition:transform .18s ease, box-shadow .25s ease;
+}
+.play-btn:hover{ transform:scale(1.055); box-shadow:0 0 0 1px rgba(200,245,255,.7) inset, 0 12px 30px -10px rgba(92,225,255,1), 0 0 40px -6px rgba(92,225,255,.8); }
+.play-btn svg{ width:15px; height:15px; }
+.play-btn .icon-pause{ display:none; }
+.play-btn[aria-pressed="true"] .icon-play{ display:none; }
+.play-btn[aria-pressed="true"] .icon-pause{ display:block; }
+.tl-year{
+  display:flex; align-items:baseline; gap:5px;
+  font-family:var(--mono); font-size:17px; font-weight:500; letter-spacing:-.01em;
+  color:#eaf6ff; min-width:64px;
+}
+.tl-year i{ font-style:normal; font-size:8.5px; color:var(--faint); letter-spacing:.12em; }
+.tl-mid{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.track{ position:relative; height:26px; }
+.track__rail{
+  position:absolute; left:0; right:0; top:11px; height:4px; border-radius:99px;
+  background:rgba(126,190,255,.12);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5);
+  overflow:hidden;
+}
+.track__fill{
+  position:absolute; inset:0 auto 0 0; width:0%;
+  background:linear-gradient(90deg, rgba(92,225,255,.35), #5ce1ff 60%, #d8fbff);
+  box-shadow:0 0 16px -1px rgba(92,225,255,.85);
+}
+.slider{
+  position:absolute; inset:0; width:100%; height:26px; margin:0;
+  background:transparent; -webkit-appearance:none; appearance:none;
+  cursor:pointer; z-index:2;
+}
+.slider::-webkit-slider-runnable-track{ height:26px; background:transparent; border:0; }
+.slider::-webkit-slider-thumb{
+  -webkit-appearance:none; appearance:none;
+  width:16px; height:16px; margin-top:5px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #ffffff, #a9f2ff 58%, #43c8f5);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 0 0 1px rgba(3,16,24,.6), 0 0 0 4px rgba(92,225,255,.14), 0 0 22px rgba(92,225,255,.95);
+  transition:box-shadow .2s ease, transform .2s ease;
+}
+.slider:hover::-webkit-slider-thumb{ box-shadow:0 0 0 1px rgba(3,16,24,.6), 0 0 0 6px rgba(92,225,255,.2), 0 0 30px rgba(92,225,255,1); }
+.slider:active::-webkit-slider-thumb{ transform:scale(1.08); }
+.slider::-moz-range-track{ height:4px; background:transparent; border:0; }
+.slider::-moz-range-thumb{
+  width:15px; height:15px; border-radius:50%; border:1px solid rgba(255,255,255,.9);
+  background:radial-gradient(circle at 35% 30%, #ffffff, #a9f2ff 58%, #43c8f5);
+  box-shadow:0 0 0 4px rgba(92,225,255,.14), 0 0 22px rgba(92,225,255,.95);
+}
+.ticks{ position:relative; height:16px; }
+.tick{
+  position:absolute; top:0; transform:translateX(-50%);
+  font-family:var(--mono); font-size:8.5px; letter-spacing:.06em;
+  color:var(--faint); padding:1px 2px; border-radius:3px;
+  transition:color .2s ease;
+  white-space:nowrap;
+}
+.tick::before{
+  content:""; position:absolute; left:50%; top:-7px; width:1px; height:3px;
+  background:rgba(126,190,255,.25); transform:translateX(-50%);
+}
+.tick:hover{ color:#dff4ff; }
+.tick.is-current{ color:#bdf1ff; text-shadow:0 0 10px rgba(92,225,255,.65); }
+.tick.is-current::before{ background:var(--cyan); box-shadow:0 0 6px var(--cyan); }
+.tl-end{ flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:3px; max-width:34%; }
+.tl-range{
+  font-family:var(--mono); font-size:10px; letter-spacing:.08em; color:#b9d3ea;
+}
+.tl-source{
+  font-family:var(--mono); font-size:8px; letter-spacing:.08em; color:var(--faint);
+  text-align:right; line-height:1.5;
+}
+
+/* =========================================================================
+   Loader
+   ========================================================================= */
+.loader{
+  position:fixed; inset:0; z-index:50;
+  display:grid; place-items:center;
+  background:
+    radial-gradient(900px 620px at 50% 46%, #071523 0%, #030812 55%, #010307 100%);
+}
+.loader__inner{ width:min(340px, 76vw); text-align:center; }
+.loader__mark{
+  width:76px; height:76px; margin:0 auto 26px; position:relative;
+  display:grid; place-items:center;
+}
+.loader__mark::before, .loader__mark::after{
+  content:""; position:absolute; inset:0; border-radius:50%;
+  border:1px solid rgba(92,225,255,.3);
+  animation:orbit 3.2s linear infinite;
+}
+.loader__mark::after{ inset:11px; border-color:rgba(92,225,255,.16); animation-duration:2.1s; animation-direction:reverse; }
+@keyframes orbit{ to{ transform:rotate(360deg); } }
+.loader__planet{
+  width:40px; height:40px; border-radius:50%;
+  background:radial-gradient(circle at 34% 30%, #9df4ff, #2f8fff 46%, #06182c 78%);
+  box-shadow:0 0 46px -6px rgba(92,225,255,.8), inset -6px -4px 14px rgba(0,0,0,.55);
+}
+.loader h2{
+  margin:0 0 8px; font-size:13px; font-weight:500; letter-spacing:.42em;
+  text-transform:uppercase; color:#eaf8ff;
+}
+.loader p{
+  margin:0 0 24px; font-family:var(--mono); font-size:9.5px; letter-spacing:.16em;
+  text-transform:uppercase; color:var(--faint);
+}
+.loader__bar{
+  height:2px; border-radius:99px; background:rgba(126,190,255,.14); overflow:hidden;
+}
+.loader__bar span{
+  display:block; height:100%; width:0%;
+  background:linear-gradient(90deg, rgba(92,225,255,.4), #5ce1ff);
+  box-shadow:0 0 14px rgba(92,225,255,.9);
+  transition:width .5s cubic-bezier(.22,1,.36,1);
+}
+.loader__status{
+  display:flex; justify-content:space-between; margin-top:10px;
+  font-family:var(--mono); font-size:8.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--faint);
+}
+.loader.is-error .loader__status{ color:var(--red); }
+
+/* =========================================================================
+   Modal
+   ========================================================================= */
+.modal{
+  position:fixed; inset:0; z-index:40; display:none;
+  padding:24px; place-items:center;
+  background:rgba(2,5,12,.62); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+}
+.modal.is-open{ display:grid; }
+.modal__card{
+  width:min(620px, 100%); max-height:min(84vh, 760px); overflow:auto;
+  padding:26px 28px 24px; border-radius:22px; position:relative;
+  background:linear-gradient(165deg, rgba(15,28,48,.95), rgba(5,10,20,.96));
+  border:1px solid var(--stroke-strong);
+  box-shadow:0 60px 120px -40px #000, inset 0 1px 0 rgba(255,255,255,.07);
+  scrollbar-width:thin; scrollbar-color:rgba(126,190,255,.28) transparent;
+}
+.modal__card::-webkit-scrollbar{ width:6px; }
+.modal__card::-webkit-scrollbar-track{ background:transparent; }
+.modal__card::-webkit-scrollbar-thumb{ background:rgba(126,190,255,.28); border-radius:99px; }
+.modal__card h2{
+  margin:6px 0 6px; font-size:26px; font-weight:500; letter-spacing:-.01em;
+  background:linear-gradient(100deg,#fff,#a9dcff);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.modal__card p{ font-size:12.5px; line-height:1.7; color:#a7bdd4; font-weight:300; margin:0 0 14px; }
+.modal__card h3{
+  margin:22px 0 9px; font-family:var(--mono); font-size:9px; letter-spacing:.2em;
+  text-transform:uppercase; color:var(--faint); font-weight:500;
+}
+.modal__sources{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.modal__sources li{ font-size:11.5px; line-height:1.55; color:#9fb6cd; font-weight:300; }
+.modal__sources b{ display:block; color:#dbeaf7; font-weight:500; font-size:11.5px; margin-bottom:3px; }
+.modal__sources a{
+  display:inline-block; font-family:var(--mono); font-size:9px; letter-spacing:.05em;
+  color:#7fc8ea; text-decoration:none;
+  border-bottom:1px dotted rgba(127,200,234,.4);
+}
+.modal__sources a:hover{ color:#c6f2ff; border-bottom-color:currentColor; text-decoration:none; }
+.modal__keys{ display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+.modal__keys span{
+  font-family:var(--mono); font-size:9.5px; color:#a8c2da;
+  padding:5px 9px; border-radius:7px; border:1px solid var(--stroke);
+  background:rgba(126,190,255,.04);
+}
+.modal__keys kbd{
+  font-family:var(--mono); font-size:9.5px; color:#e7f6ff;
+  background:rgba(126,190,255,.12); border:1px solid var(--stroke);
+  border-radius:4px; padding:1px 5px; margin-right:5px;
+}
+.modal__close{
+  position:absolute; right:16px; top:16px; width:32px; height:32px;
+  border-radius:50%; display:grid; place-items:center; color:var(--muted);
+  border:1px solid var(--stroke); background:rgba(8,15,27,.7);
+}
+.modal__close:hover{ color:#fff; border-color:var(--stroke-strong); }
+.modal__note{
+  margin-top:20px; padding:12px 14px; border-radius:11px;
+  border:1px solid rgba(255,178,87,.18); background:rgba(255,178,87,.05);
+  font-family:var(--mono); font-size:9.5px; line-height:1.7; color:#c9a884;
+}
+
+/* =========================================================================
+   Boot error / noscript
+   ========================================================================= */
+.boot-error{
+  position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
+  z-index:60; width:min(520px, calc(100% - 32px));
+  padding:14px 16px; border-radius:12px;
+  border:1px solid rgba(255,111,111,.35); background:rgba(38,10,12,.9);
+  color:#ffd9d9; font-family:var(--mono); font-size:10.5px; line-height:1.7;
+  backdrop-filter:blur(12px);
+}
+.boot-error[hidden]{ display:none; }
+.noscript{
+  position:fixed; inset:0; z-index:70; display:grid; place-items:center;
+  background:#03060e; color:#dceaf7; font-family:var(--sans); padding:32px; text-align:center;
+}
+
+/* =========================================================================
+   Responsive
+   ========================================================================= */
+/* ---------- additions ---------- */
+.sr-only{
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
+}
+.speed-btn{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:34px; height:26px; padding:0 7px; border-radius:8px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.02em; color:#bcd6ec;
+  border:1px solid var(--stroke); background:rgba(126,190,255,.05);
+  transition:color .2s, background .2s, border-color .2s;
+}
+.speed-btn:hover{ color:#fff; border-color:var(--stroke-strong); background:rgba(126,190,255,.12); }
+.metrics__note{
+  margin-top:2px; padding-top:9px; border-top:1px solid rgba(126,190,255,.1);
+  font-family:var(--mono); font-size:8px; letter-spacing:.06em; line-height:1.5;
+  color:var(--faint); text-align:left; transition:color .2s;
+}
+.metrics__note:hover{ color:#a9c4e0; }
+.toast{
+  position:fixed; left:50%; bottom:calc(120px + env(safe-area-inset-bottom));
+  transform:translate(-50%, 8px); z-index:45;
+  padding:9px 14px; border-radius:999px;
+  background:rgba(10,20,34,.94); border:1px solid var(--stroke-strong);
+  box-shadow:0 16px 40px -18px #000;
+  font-family:var(--mono); font-size:10px; letter-spacing:.06em; color:#dff3ff;
+  opacity:0; pointer-events:none; transition:opacity .25s, transform .25s;
+}
+.toast.is-on{ opacity:1; transform:translate(-50%, 0); }
+.data-table-wrap{
+  max-height:232px; overflow:auto; border-radius:10px;
+  border:1px solid var(--stroke); background:rgba(4,9,17,.55);
+  scrollbar-width:thin; scrollbar-color:rgba(126,190,255,.28) transparent;
+}
+.data-table-wrap::-webkit-scrollbar{ width:6px; height:6px; }
+.data-table-wrap::-webkit-scrollbar-thumb{ background:rgba(126,190,255,.28); border-radius:99px; }
+.data-table{ width:100%; border-collapse:collapse; font-family:var(--mono); font-size:10px; color:#c2d6e8; }
+.data-table caption{ caption-side:top; text-align:left; padding:9px 11px; color:var(--faint); font-size:8.5px; line-height:1.6; }
+.data-table th, .data-table td{ padding:6px 9px; text-align:right; white-space:nowrap; border-bottom:1px solid rgba(126,190,255,.08); }
+.data-table th:first-child, .data-table td:first-child{ text-align:left; color:#eaf6ff; }
+.data-table thead th{ position:sticky; top:0; background:#0b1727; color:#8fb3d2; font-weight:500; font-size:9px; }
+.data-table thead th span{ color:var(--faint); font-weight:400; font-size:8px; }
+.data-table tbody tr:hover{ background:rgba(126,190,255,.05); }
+.data-table tbody tr.is-current{ background:rgba(92,225,255,.1); }
+.data-table tbody tr.is-current td{ color:#eafcff; }
+.modal__download{
+  display:inline-block; margin-top:10px; font-family:var(--mono); font-size:9px;
+  letter-spacing:.06em; color:#7fc8ea; border-bottom:1px dotted rgba(127,200,234,.4);
+}
+.modal__download:hover{ color:#c6f2ff; text-decoration:none; border-bottom-color:currentColor; }
+.modal__actions{ margin-top:20px; display:flex; justify-content:flex-end; }
+.modal__done{
+  padding:9px 18px; border-radius:999px;
+  border:1px solid var(--stroke-strong); background:rgba(126,190,255,.08);
+  font-family:var(--mono); font-size:10px; letter-spacing:.06em; color:#dff3ff;
+}
+.modal__done:hover{ background:rgba(126,190,255,.16); }
+.boot-error__retry{
+  margin-left:8px; padding:3px 9px; border-radius:6px;
+  border:1px solid rgba(255,111,111,.4); color:#ffd9d9;
+  font-family:var(--mono); font-size:9px;
+}
+.boot-error__retry:hover{ background:rgba(255,111,111,.15); }
+.lost{
+  position:fixed; inset:0; z-index:55; display:grid; place-items:center;
+  background:rgba(2,5,12,.86); backdrop-filter:blur(6px);
+  padding:24px; text-align:center;
+}
+.lost[hidden]{ display:none; }
+.lost__card{
+  max-width:420px; padding:26px 24px; border-radius:18px;
+  background:linear-gradient(160deg,#0d1a2c,#060b14);
+  border:1px solid var(--stroke-strong);
+  box-shadow:0 40px 90px -30px #000;
+}
+.lost h2{ margin:0 0 10px; font-size:19px; font-weight:500; }
+.lost p{ margin:0 0 18px; font-size:12.5px; line-height:1.7; color:#a7bdd4; }
+.lost button{ padding:9px 16px; border-radius:999px; background:var(--cyan); color:#031018; font-weight:600; font-size:11px; }
+body.is-low-power .panel{ backdrop-filter:blur(12px) saturate(130%); -webkit-backdrop-filter:blur(12px) saturate(130%); }
+body.is-low-power .grain{ display:none; }
+
+/* ---------- responsive ---------- */
+
+@media (max-width:1180px){
+  .story{ width:min(340px, 31vw); }
+  .metrics{ width:308px; }
+  .story h2{ font-size:21px; }
+}
+
+/* Wide desktop / TV */
+@media (min-width:1600px){
+  :root{ --pad:34px; }
+  .story{ width:420px; padding:22px 24px; }
+  .metrics{ width:372px; padding:18px; }
+  .story h2{ font-size:26px; }
+  .story__body{ font-size:14px; }
+  .metric__value{ font-size:16px; }
+  .metric__label{ font-size:11.5px; }
+}
+
+/* Phones & small tablets */
+@media (max-width:980px){
+  :root{ --pad:16px; }
+  .topbar{
+    padding-top:calc(14px + env(safe-area-inset-top));
+    grid-template-areas:"brand actions" "layers layers";
+    row-gap:8px;
+  }
+  .brand__mark{ width:34px; height:34px; }
+  .brand h1{ font-size:13px; letter-spacing:.26em; }
+  .brand p{ font-size:8px; }
+  .story{
+    top:auto; bottom:calc(154px + env(safe-area-inset-bottom));
+    left:calc(12px + env(safe-area-inset-left)); right:calc(12px + env(safe-area-inset-right));
+    width:auto; padding:13px 15px 13px; gap:8px;
+  }
+  .story h2{ font-size:17px; }
+  .story__body{ font-size:11.5px; line-height:1.55; max-height:34vh; overflow:hidden; }
+  .story__layer{ padding-top:8px; font-size:9px; }
+  .metrics{
+    left:calc(12px + env(safe-area-inset-left)); right:calc(12px + env(safe-area-inset-right));
+    width:auto; display:grid; grid-template-columns:repeat(2, minmax(0,1fr));
+    gap:10px 18px; padding:11px 13px;
+  }
+  .metrics__head{ grid-column:1 / -1; margin-bottom:-2px; }
+  .metric{ gap:3px; }
+  .metric__head{ flex-direction:column; align-items:flex-start; gap:1px; }
+  .metric__label{ font-size:9px; letter-spacing:0; white-space:nowrap; }
+  .metric__label::before{ width:3px; height:3px; }
+  .metric__value{ font-size:14px; }
+  .metric__unit{ font-size:7.5px; }
+  .spark-wrap, .metric__foot{ display:none; }
+  .timeline{
+    left:calc(10px + env(safe-area-inset-left)); right:calc(10px + env(safe-area-inset-right));
+    bottom:calc(10px + env(safe-area-inset-bottom));
+    padding:10px 12px 8px; gap:12px;
+  }
+  .transport{ gap:10px; }
+  .play-btn{ width:44px; height:44px; }
+  .tl-year{ font-size:14px; min-width:52px; }
+  .track{ height:34px; }
+  .track__rail{ top:15px; }
+  .slider{ height:34px; }
+  .slider::-webkit-slider-runnable-track{ height:34px; }
+  .slider::-webkit-slider-thumb{ width:20px; height:20px; margin-top:7px; }
+  .slider::-moz-range-thumb{ width:19px; height:19px; }
+  .tl-end{ display:none; }
+  .layers{ grid-area:layers; justify-self:start; max-width:100%; overflow-x:auto; scrollbar-width:none; padding:4px; }
+  .layers::-webkit-scrollbar{ display:none; }
+  .chip{ font-size:10px; padding:7px 10px; }
+  .grain{ display:none; }
+}
+
+/* Compact phones */
+@media (max-width:640px){
+  .brand p{ display:none; }
+  .brand__mark{ width:30px; height:30px; }
+  .brand__mark svg{ width:16px; height:16px; }
+  .brand h1{ font-size:11.5px; letter-spacing:.24em; }
+  .topbar{ padding-top:calc(12px + env(safe-area-inset-top)); row-gap:6px; }
+  .actions{ gap:6px; }
+  .icon-btn{ width:32px; height:32px; }
+  .story{ bottom:calc(140px + env(safe-area-inset-bottom)); }
+  .story__era{ font-size:8px; }
+  .story h2{ font-size:15px; }
+  .story__body{ font-size:11px; }
+  .story__layer{ display:flex; font-size:8px; line-height:1.5; }
+  .tick[data-minor="true"]{ display:none; }
+  .timeline{ padding:9px 10px 6px; }
+  .tl-year{ min-width:44px; font-size:12.5px; }
+  .modal__card{ padding:22px 18px; }
+  .modal__card h2{ font-size:21px; }
+}
+
+/* Narrow phones */
+@media (max-width:380px){
+  .brand h1{ font-size:10.5px; letter-spacing:.18em; }
+  .metrics{
+    left:calc(8px + env(safe-area-inset-left)); right:calc(8px + env(safe-area-inset-right));
+    padding:9px 10px; gap:8px 12px;
+  }
+  .metric__label{ font-size:8px; }
+  .metric__value{ font-size:12.5px; }
+  .story{
+    left:calc(8px + env(safe-area-inset-left)); right:calc(8px + env(safe-area-inset-right));
+    padding:11px 12px; bottom:calc(128px + env(safe-area-inset-bottom));
+  }
+  .story h2{ font-size:14px; }
+  .story__body{ font-size:10.5px; }
+  .timeline{
+    left:calc(8px + env(safe-area-inset-left)); right:calc(8px + env(safe-area-inset-right));
+    bottom:calc(8px + env(safe-area-inset-bottom)); padding:8px; gap:8px;
+  }
+  .play-btn{ width:40px; height:40px; }
+  .tl-year{ min-width:40px; }
+  .modal__card{ padding:20px 14px; }
+}
+
+/* Short portrait phones — reclaim vertical space */
+@media (max-width:980px) and (max-height:700px){
+  .story{ bottom:calc(122px + env(safe-area-inset-bottom)); }
+  .story h2{ font-size:14px; }
+  .story__body{
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+    max-height:none; overflow:hidden;
+  }
+  .story__layer{ display:none; }
+}
+
+/* Landscape phones — side-by-side panels, no vertical stack */
+@media (max-height:560px) and (orientation:landscape){
+  :root{ --pad:12px; --hud-gap:8px; }
+  .topbar{ padding-top:calc(8px + env(safe-area-inset-top)); row-gap:4px; }
+  .brand p{ display:none; }
+  .brand__mark{ width:28px; height:28px; }
+  .brand h1{ font-size:11px; letter-spacing:.2em; }
+  .layers{ padding:3px; justify-self:start; max-width:calc(100% - 20px); }
+  .chip{ font-size:9.5px; padding:5px 8px; }
+  .chip .dot{ width:5px; height:5px; }
+  .icon-btn{ width:30px; height:30px; }
+  .metrics{
+    left:auto; right:calc(10px + env(safe-area-inset-right));
+    width:min(330px, 40vw); padding:9px 11px; gap:7px 14px;
+    display:grid; grid-template-columns:repeat(2, minmax(0,1fr));
+  }
+  .metrics__head{ display:none; }
+  .metric{ gap:3px; }
+  .metric__head{ flex-direction:column; align-items:flex-start; gap:1px; }
+  .metric__label{ font-size:8px; white-space:nowrap; }
+  .metric__value{ font-size:12px; }
+  .metric__unit{ font-size:7px; }
+  .metric__foot{ display:none; }
+  .story{
+    top:var(--hud-top); bottom:auto;
+    left:calc(10px + env(safe-area-inset-left)); right:auto;
+    width:min(330px, 42vw); padding:11px 13px; gap:5px;
+  }
+  .story h2{ font-size:15px; }
+  .story__body{
+    font-size:10px; line-height:1.5; max-height:none;
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .story__era{ font-size:8px; }
+  .story__layer{ display:none; }
+  .timeline{
+    left:calc(10px + env(safe-area-inset-left)); right:calc(10px + env(safe-area-inset-right));
+    bottom:calc(8px + env(safe-area-inset-bottom));
+    padding:8px 12px; gap:10px;
+  }
+  .track, .slider{ height:28px; }
+  .slider::-webkit-slider-runnable-track{ height:28px; }
+  .track__rail{ top:12px; }
+  .slider::-webkit-slider-thumb{ width:18px; height:18px; margin-top:5px; }
+  .ticks{ height:12px; }
+  .tick{ font-size:7.5px; }
+  .play-btn{ width:36px; height:36px; }
+  .tl-year{ font-size:12px; min-width:40px; }
+}
+
+/* Short desktop windows — compact vitals so the panel never reaches the timeline */
+@media (max-height:720px) and (min-width:981px){
+  .metrics{ gap:9px; padding:11px 14px 10px; }
+  .metric{ gap:4px; }
+  .spark{ height:16px; }
+  .spark-wrap{ margin-top:0; }
+  .metric__value{ font-size:14px; }
+  .metric__foot{ font-size:9px; }
+  .story__body{ font-size:12.5px; line-height:1.6; }
+}
+
+/* Very short windows — drop decorative sparklines before anything can collide */
+@media (max-height:640px){
+  .spark-wrap{ display:none; }
+  .metric{ gap:4px; }
+  .metrics__note{ padding-top:6px; }
+}
+
+/* Finger-friendly targets */
+@media (pointer:coarse){
+  .chip{ padding:9px 13px; min-height:38px; }
+  .icon-btn{ width:38px; height:38px; }
+  .tick{ padding:4px 6px; }
+  .modal__close{ width:38px; height:38px; }
+  .slider::-webkit-slider-thumb{ width:20px; height:20px; }
+}
+
+/* Landscape phones keep vertical space for the globe */
+@media (pointer:coarse) and (max-height:560px) and (orientation:landscape){
+  .chip{ padding:6px 10px; min-height:32px; }
+  .icon-btn{ width:34px; height:34px; }
+}
+
+/* New controls on small screens */
+@media (max-width:980px){
+  .speed-btn{ height:32px; min-width:40px; font-size:10.5px; }
+  .metrics__note{ font-size:7.5px; padding-top:7px; grid-column:1 / -1; }
+}
+@media (max-width:380px){
+  .speed-btn{ min-width:36px; padding:0 5px; }
+}
+@media (max-height:560px) and (orientation:landscape){
+  .metrics__note{ display:none; }
+  .speed-btn{ height:26px; min-width:34px; font-size:9.5px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+  }
+  .grain{ display:none; }
+}
+</style>
+</head>
+<body class="is-booting">
+
+<div id="app">
+  <canvas id="scene" aria-label="Interactive 3D globe visualising climate change from 1950 to 2024. Drag to rotate, scroll to zoom." role="img"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="hud">
+    <!-- ================= Top bar ================= -->
+    <header class="topbar hud__item">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+            <circle cx="12" cy="12" r="9" />
+            <ellipse cx="12" cy="12" rx="9" ry="3.6" opacity=".6" />
+            <path d="M12 3c3.2 3.1 3.2 14.9 0 18M12 3C8.8 6.1 8.8 17.9 12 21" opacity=".45" />
+          </svg>
+        </div>
+        <div>
+          <h1>TerraPulse</h1>
+          <p>A climate atlas <span class="sep">/</span> 1950 — 2024</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="icon-btn" id="shareBtn" title="Copy a link to this year" aria-label="Copy a link to this year">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1 1" />
+            <path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1-1" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="resetView" title="Reset camera" aria-label="Reset camera">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="aboutBtn" title="About this atlas" aria-label="About this atlas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9" /><path d="M9.6 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9" /><path d="M12 17.2h.01" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="layers" role="group" aria-label="Data layers">
+        <button class="chip" data-layer="co2" aria-pressed="true" title="Toggle the CO₂ particle shell">
+          <span class="dot" aria-hidden="true"></span>CO₂ shell
+        </button>
+        <button class="chip" data-layer="ice" aria-pressed="true" title="Toggle polar ice caps">
+          <span class="dot" aria-hidden="true"></span>Ice
+        </button>
+        <button class="chip" data-layer="forest" aria-pressed="true" title="Toggle the forest aura">
+          <span class="dot" aria-hidden="true"></span>Forest
+        </button>
+        <button class="chip" data-layer="cloud" aria-pressed="true" title="Toggle the cloud layer">
+          <span class="dot" aria-hidden="true"></span>Clouds
+        </button>
+      </div>
+    </header>
+
+    <!-- ================= Narrative ================= -->
+    <section class="story panel hud__item" aria-live="polite">
+      <div class="story__top">
+        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span>Narrative</span>
+        <span class="story__era" id="storyEra">1950 — 1964</span>
+      </div>
+      <h2 id="storyTitle">The Quiet Ledger</h2>
+      <p class="story__body" id="storyBody">The air held 311 parts per million of carbon — a number no one thought to watch. Ice lay thick across the pole, forests kept their old accounting in silence, and the planet's fever had not yet been named.</p>
+      <p class="story__layer" id="storyLayer" data-layer="co2"><span class="dot" aria-hidden="true"></span><span id="storyLayerText">Carbon sits at 311 ppm — a baseline the atmosphere will never return to.</span></p>
+    </section>
+
+    <!-- ================= Metrics ================= -->
+    <aside class="metrics panel hud__item" aria-label="Climate indicators">
+      <div class="metrics__head">
+        <span class="label">Planetary vitals</span>
+        <span class="live"><i aria-hidden="true"></i>live</span>
+      </div>
+      <div id="metricList" style="display:contents"></div>
+      <button class="metrics__note" id="metricsNote" type="button">Illustrative reconstruction · sources</button>
+    </aside>
+
+    <!-- ================= Timeline ================= -->
+    <footer class="timeline panel hud__item">
+      <div class="transport">
+        <button class="play-btn" id="playBtn" aria-label="Play timeline" aria-pressed="false">
+          <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6c0 .9 1 1.5 1.8 1L20.4 13c.8-.5.8-1.6 0-2L9.8 4.2C9 3.7 8 4.3 8 5.2Z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
+        </button>
+        <div class="tl-year"><span id="tlYear">1950</span><i>CE</i></div>
+        <button class="speed-btn" id="speedBtn" type="button" aria-label="Playback speed: 1 times">1×</button>
+      </div>
+
+      <div class="tl-mid">
+        <div class="track">
+          <div class="track__rail"><div class="track__fill" id="trackFill"></div></div>
+          <input class="slider" id="yearSlider" type="range" min="1950" max="2024" step="1" value="1950"
+                 aria-label="Timeline year" aria-valuetext="1950" />
+        </div>
+        <div class="ticks" id="ticks"></div>
+      </div>
+
+      <div class="tl-end">
+        <span class="tl-range">1950 → 2024</span>
+        <span class="tl-source">Illustrative reconstruction<br />NOAA · NASA · NSIDC · FAO</span>
+      </div>
+    </footer>
+
+    <div class="sr-only" id="srSummary" aria-live="polite" aria-atomic="true"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= Loader ================= -->
+<div class="loader" id="loader">
+  <div class="loader__inner">
+    <div class="loader__mark" aria-hidden="true"><div class="loader__planet"></div></div>
+    <h2>TerraPulse</h2>
+    <p>Assembling planetary record</p>
+    <div class="loader__bar"><span id="loaderFill"></span></div>
+    <div class="loader__status">
+      <span id="loaderStatus">Initialising</span><span id="loaderPct">0%</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================= About ================= -->
+<div class="modal" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="modal__card">
+    <button class="modal__close" id="aboutClose" aria-label="Close dialog">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <span class="eyebrow"><span class="pulse" aria-hidden="true"></span>About</span>
+    <h2 id="aboutTitle">Seventy-four years, one planet.</h2>
+    <p>TerraPulse renders four climate indicators across a living globe. Drag to rotate, scroll or pinch to zoom, and scrub the timeline to watch the atmosphere thicken, the poles retreat and the forest aura dim.</p>
+
+    <h3>How to read the globe</h3>
+    <ul class="modal__sources">
+      <li><b>CO₂ shell</b>A 14,000-particle atmospheric shell. Density, thickness and colour (cyan → amber) respond to atmospheric CO₂.</li>
+      <li><b>Ice caps</b>Custom spherical caps whose polar extent tracks the September Arctic sea-ice minimum. The Antarctic cap is illustrative; only the Arctic series is data-driven.</li>
+      <li><b>Forest aura</b>A shader overlay on land, pulsing green where cover is intact and dimming toward amber as it is lost.</li>
+      <li><b>Earth shader</b>Day/night blending, ocean sun-glint, terrain relief and a Fresnel atmosphere — all custom GLSL.</li>
+    </ul>
+
+    <h3>Data sources</h3>
+    <ul class="modal__sources">
+      <li><b>CO₂ concentration</b><a href="https://gml.noaa.gov/ccgg/trends/" target="_blank" rel="noopener noreferrer">NOAA Global Monitoring Laboratory ↗</a></li>
+      <li><b>Temperature anomaly</b><a href="https://data.giss.nasa.gov/gistemp/" target="_blank" rel="noopener noreferrer">NASA GISS · GISTEMP v4, 1951–1980 baseline ↗</a></li>
+      <li><b>Arctic sea ice</b><a href="https://nsidc.org/data/seaice_index" target="_blank" rel="noopener noreferrer">NSIDC Sea Ice Index, September minimum ↗</a></li>
+      <li><b>Forest cover</b><a href="https://www.fao.org/forest-resources-assessment/" target="_blank" rel="noopener noreferrer">FAO Global Forest Resources Assessment, 1990–2020 ↗</a></li>
+    </ul>
+
+    <h3>Data appendix</h3>
+    <div class="data-table-wrap">
+      <table class="data-table" id="dataTable">
+        <caption>TerraPulse key-year series, 1950–2024. Values between anchors are linearly interpolated.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Year</th>
+            <th scope="col">CO₂<br /><span>ppm</span></th>
+            <th scope="col">Temp.<br /><span>°C</span></th>
+            <th scope="col">Sea ice<br /><span>Mkm²</span></th>
+            <th scope="col">Forest<br /><span>Mkm²</span></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <a class="modal__download" href="./data/climate.json" download="terrapulse-climate.json">Download the JSON dataset ↓</a>
+
+    <h3>Controls</h3>
+    <div class="modal__keys">
+      <span><kbd>Drag</kbd>rotate</span>
+      <span><kbd>Scroll</kbd>zoom</span>
+      <span><kbd>Space</kbd>play / pause</span>
+      <span><kbd>← →</kbd>step a year</span>
+      <span><kbd>1–4</kbd>toggle layers</span>
+      <span><kbd>S</kbd>1× / 2× / 4×</span>
+      <span><kbd>Esc</kbd>close</span>
+    </div>
+
+    <div class="modal__note">
+      Data is pre-baked and served as a static JSON file; nothing is fetched at runtime from a live API.
+      Forest cover is anchored to FAO FRA 2020 across 1990–2020; pre-1990 forest and pre-1979 sea-ice
+      values are indicative reconstructions, rounded for visualisation.
+      Narratives are pre-written editorial copy, not generated at runtime.
+    </div>
+
+    <div class="modal__actions">
+      <button class="modal__done" id="aboutDone" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="boot-error" id="bootError" hidden>
+  TerraPulse could not start. Three.js or GSAP failed to load from the CDN — check your connection,
+  then reload. If you opened this file directly, serve the folder over HTTP instead
+  (<code>npx serve</code>).
+  <button class="boot-error__retry" type="button" onclick="location.reload()">Retry</button>
+</div>
+
+<div class="lost" id="ctxLost" hidden>
+  <div class="lost__card">
+    <h2>Graphics context lost</h2>
+    <p>The browser dropped the WebGL context — usually after a GPU reset or a long suspend.
+      Reload to rebuild the globe.</p>
+    <button type="button" onclick="location.reload()">Reload TerraPulse</button>
+  </div>
+</div>
+
+<noscript>
+  <div class="noscript">
+    <div>
+      <h2 style="letter-spacing:.2em;text-transform:uppercase;font-size:14px">TerraPulse</h2>
+      <p style="color:#8ea4bf;max-width:44ch;line-height:1.7">This interactive climate atlas needs JavaScript and WebGL. Please enable JavaScript and reload.</p>
+    </div>
+  </div>
+</noscript>
+
+<!-- ================= Import map ================= -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+  }
+}
+</script>
+
+<script>
+  /* If the module graph never boots (offline / blocked CDN), surface it. */
+  window.setTimeout(function () {
+    if (!window.__TERRAPULSE_READY__) {
+      var err = document.getElementById('bootError');
+      var loader = document.getElementById('loader');
+      if (err) err.hidden = false;
+      if (loader) loader.classList.add('is-error');
+      var status = document.getElementById('loaderStatus');
+      if (status) status.textContent = 'Boot failed — check connection';
+    }
+  }, 22000);
+</script>
+
+<script type="module">
+/* =============================================================================
+   TerraPulse
+   An interactive 3D atlas of the climate record, 1950–2024.
+   Three.js r170 · GSAP 3 · no build step · all logic client-side.
+   ============================================================================= */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { gsap } from 'gsap';
+
+/* -----------------------------------------------------------------------------
+   1. Constants & state
+   -------------------------------------------------------------------------- */
+const START_YEAR = 1950;
+const END_YEAR = 2024;
+const METRIC_KEYS = ['co2', 'temp', 'ice', 'forest'];
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const IS_MOBILE = window.matchMedia('(max-width: 980px)').matches;
+const LOW_POWER = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+const PARAMS = new URLSearchParams(window.location.search);
+const SKIP_INTRO = REDUCED_MOTION || PARAMS.get('intro') === '0';
+const START_AT = clampYear(PARAMS.get('year'));
+
+if (LOW_POWER) document.body.classList.add('is-low-power');
+
+function clampYear(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 1950;
+  return Math.min(2024, Math.max(1950, Math.round(n)));
+}
+
+const CDN = {
+  day: 'https://unpkg.com/three-globe/example/img/earth-day.jpg',
+  night: 'https://unpkg.com/three-globe/example/img/earth-night.jpg',
+  topo: 'https://unpkg.com/three-globe/example/img/earth-topology.png'
+};
+
+const state = {
+  year: START_AT,            // smoothed, drives every visual
+  target: START_AT,          // what the slider / playback asks for
+  playing: false,
+  speed: 1,
+  focusLayer: 'co2',
+  scrubbing: false,
+  contextLost: false,
+  ready: false
+};
+
+const dom = {
+  app: document.getElementById('app'),
+  loader: document.getElementById('loader'),
+  loaderFill: document.getElementById('loaderFill'),
+  loaderPct: document.getElementById('loaderPct'),
+  loaderStatus: document.getElementById('loaderStatus'),
+  storyEra: document.getElementById('storyEra'),
+  storyTitle: document.getElementById('storyTitle'),
+  storyBody: document.getElementById('storyBody'),
+  storyLayer: document.getElementById('storyLayer'),
+  storyLayerText: document.getElementById('storyLayerText'),
+  metricList: document.getElementById('metricList'),
+  topbar: document.querySelector('.topbar'),
+  slider: document.getElementById('yearSlider'),
+  trackFill: document.getElementById('trackFill'),
+  ticks: document.getElementById('ticks'),
+  tlYear: document.getElementById('tlYear'),
+  playBtn: document.getElementById('playBtn'),
+  speedBtn: document.getElementById('speedBtn'),
+  shareBtn: document.getElementById('shareBtn'),
+  aboutModal: document.getElementById('aboutModal'),
+  aboutBtn: document.getElementById('aboutBtn'),
+  aboutClose: document.getElementById('aboutClose'),
+  aboutDone: document.getElementById('aboutDone'),
+  metricsNote: document.getElementById('metricsNote'),
+  srSummary: document.getElementById('srSummary'),
+  toast: document.getElementById('toast'),
+  dataTable: document.getElementById('dataTable'),
+  ctxLost: document.getElementById('ctxLost'),
+  resetView: document.getElementById('resetView'),
+  bootError: document.getElementById('bootError')
+};
+
+/* -----------------------------------------------------------------------------
+   2. Embedded fallback data (kept in sync with data/climate.json).
+      Used when the page is opened over file:// or the JSON cannot be fetched,
+      so the atlas is never blank.
+   -------------------------------------------------------------------------- */
+const EMBEDDED_SERIES = [
+  { year: 1950, co2: 311.3, temp: -0.17, ice: 7.60, forest: 47.9 },
+  { year: 1955, co2: 313.4, temp: -0.14, ice: 7.52, forest: 47.4 },
+  { year: 1960, co2: 316.9, temp: -0.03, ice: 7.44, forest: 46.9 },
+  { year: 1965, co2: 320.2, temp: -0.11, ice: 7.35, forest: 46.4 },
+  { year: 1970, co2: 325.7, temp: 0.03, ice: 7.25, forest: 45.9 },
+  { year: 1975, co2: 331.1, temp: -0.01, ice: 7.12, forest: 45.4 },
+  { year: 1980, co2: 338.7, temp: 0.27, ice: 7.01, forest: 44.9 },
+  { year: 1985, co2: 346.1, temp: 0.12, ice: 6.82, forest: 43.7 },
+  { year: 1990, co2: 354.4, temp: 0.45, ice: 6.28, forest: 42.4 },
+  { year: 1995, co2: 360.9, temp: 0.45, ice: 5.94, forest: 42.1 },
+  { year: 1998, co2: 366.7, temp: 0.61, ice: 5.72, forest: 42.0 },
+  { year: 2000, co2: 369.6, temp: 0.42, ice: 5.63, forest: 41.9 },
+  { year: 2005, co2: 379.8, temp: 0.68, ice: 5.31, forest: 41.5 },
+  { year: 2010, co2: 389.9, temp: 0.72, ice: 4.93, forest: 41.1 },
+  { year: 2012, co2: 393.8, temp: 0.65, ice: 3.57, forest: 41.0 },
+  { year: 2015, co2: 400.8, temp: 0.90, ice: 4.43, forest: 40.9 },
+  { year: 2016, co2: 404.2, temp: 1.02, ice: 4.72, forest: 40.8 },
+  { year: 2020, co2: 414.2, temp: 1.02, ice: 3.92, forest: 40.6 },
+  { year: 2023, co2: 421.1, temp: 1.17, ice: 4.23, forest: 40.5 },
+  { year: 2024, co2: 424.9, temp: 1.28, ice: 4.28, forest: 40.4 }
+];
+
+let series = EMBEDDED_SERIES.map(r => ({ ...r }));
+
+/* -----------------------------------------------------------------------------
+   3. Narrative — pre-written "AI-style" insight copy, hardcoded.
+      Each band carries a poetic passage plus a layer-specific readout.
+   -------------------------------------------------------------------------- */
+const BANDS = [
+  {
+    from: 1950, to: 1964, title: 'The Quiet Ledger',
+    body: 'The air held 311 parts per million of carbon — a number no one thought to watch. Ice lay thick across the pole, forests kept their old accounting in silence, and the planet\u2019s fever had not yet been named.',
+    layers: {
+      co2: 'Carbon sits at 311 ppm — a baseline the atmosphere will never return to.',
+      temp: 'The anomaly wobbles around zero. The signal is not yet louder than the noise.',
+      ice: 'The September ice pack holds near 7.6 million km², unmeasured by satellite but assumed whole.',
+      forest: 'Forests cover close to 48 million km² — the old map of the world\u2019s green.'
+    }
+  },
+  {
+    from: 1965, to: 1979, title: 'First Tremors',
+    body: 'By the late sixties the thermometer leaned forward and would not lean back. The curve from a Hawaiian volcano began to climb like a staircase with no landing.',
+    layers: {
+      co2: 'Carbon climbs past 330 ppm, faster than any ice-core record of the previous 800,000 years.',
+      temp: 'A brief cooling scare in the 1970s masks a trend already bending upward.',
+      ice: 'The first satellites will soon confirm what the ice already knows.',
+      forest: 'Deforestation accelerates across the tropics; the green map begins to fray.'
+    }
+  },
+  {
+    from: 1980, to: 1994, title: 'The Signal',
+    body: 'Science caught up with the atmosphere. The ice charts started to thin at the edges, and the word \u201Cwarming\u201D moved from the journals into the evening news.',
+    layers: {
+      co2: 'The Keeling curve steepens — 340, then 350 ppm, each year another record.',
+      temp: '1988 puts climate on the front page; the anomaly crosses +0.4 °C.',
+      ice: 'Sea ice begins its long retreat, losing roughly 3% of its September extent per decade.',
+      forest: 'Three million square kilometres of forest gone since 1950 — and the clearing is accelerating.'
+    }
+  },
+  {
+    from: 1995, to: 2009, title: 'The Thinning',
+    body: 'The Arctic began to lose its memory — ice that had survived summers for millennia did not return. Forests dimmed at the tropics while the carbon shell thickened overhead.',
+    layers: {
+      co2: 'Carbon passes 380 ppm — higher than at any point in the last three million years.',
+      temp: 'Nine of the ten warmest years on record, so far, fall inside this window.',
+      ice: 'The Arctic thins; 2007 stuns scientists with a record minimum.',
+      forest: 'Old-growth gives way to plantations; the aura dims across the Amazon arc.'
+    }
+  },
+  {
+    from: 2010, to: 2019, title: 'The Hottest Decade',
+    body: 'Ten years, one after another, hotter than the last century\u2019s average. The glow around the planet turned from cyan to amber, and the poles kept their ledger of loss.',
+    layers: {
+      co2: '400 ppm breached in 2013. The particle shell now glows a warmer amber.',
+      temp: 'The anomaly holds above +0.9 °C, and the hottest decade closes.',
+      ice: '2012 sets the record low: 3.6 million km², less than half the 1950 estimate.',
+      forest: 'Fire and clearing turn carbon sinks into carbon sources in parts of the tropics.'
+    }
+  },
+  {
+    from: 2020, to: 2024, title: 'Threshold',
+    body: 'Carbon at its highest in human history, ice at a fraction of its mid-century reach, and forests still breathing. Everything on this globe is a choice about what happens next.',
+    layers: {
+      co2: '424 ppm and rising — the highest concentration in human history.',
+      temp: '2024 closes near +1.3 °C against the 1951–80 baseline — roughly 1.5 °C above pre-industrial.',
+      ice: 'The cap is a shadow of its mid-century self; one bad summer now rewrites the record.',
+      forest: 'The forest aura is dimmest here — a green pulse that still has time to recover.'
+    }
+  }
+];
+
+/* -----------------------------------------------------------------------------
+   4. Metric definitions
+   -------------------------------------------------------------------------- */
+const METRICS = [
+  {
+    key: 'co2', label: 'Atmospheric CO₂', unit: 'ppm', short: 'ppm',
+    css: 'var(--amber)', decimals: 1, domain: [0, 460], dir: 1,
+    base: 311.3, signed: false
+  },
+  {
+    key: 'temp', label: 'Temperature anomaly', unit: '°C', short: '°C',
+    css: '#ff8a6b', decimals: 2, domain: [-0.4, 1.4], dir: 1,
+    base: -0.17, signed: true, hidePct: true
+  },
+  {
+    key: 'ice', label: 'Arctic sea-ice min.', unit: 'Mkm²', short: 'Mkm²',
+    css: 'var(--cyan)', decimals: 2, domain: [0, 8.2], dir: -1,
+    base: 7.6, signed: false
+  },
+  {
+    key: 'forest', label: 'Global forest cover', unit: 'Mkm²', short: 'Mkm²',
+    css: 'var(--green)', decimals: 1, domain: [0, 50], dir: -1,
+    base: 47.9, signed: false
+  }
+];
+
+/* -----------------------------------------------------------------------------
+   5. Utilities
+   -------------------------------------------------------------------------- */
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const norm = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const fmtSigned = (v, d) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
+
+function sampleSeries(year) {
+  const first = series[0];
+  const last = series[series.length - 1];
+  if (year <= first.year) return { ...first };
+  if (year >= last.year) return { ...last };
+  let i = 1;
+  while (i < series.length - 1 && series[i].year < year) i++;
+  const a = series[i - 1];
+  const b = series[i];
+  const t = (year - a.year) / (b.year - a.year);
+  const out = { year };
+  for (const k of METRIC_KEYS) out[k] = lerp(a[k], b[k], t);
+  return out;
+}
+
+const YEAR_TO_PCT = y => ((y - START_YEAR) / (END_YEAR - START_YEAR)) * 100;
+
+/* -----------------------------------------------------------------------------
+   6. Build the HUD (metric cards, tick buttons)
+   -------------------------------------------------------------------------- */
+function sparkPath(metric) {
+  // 0..100 x, 0..28 y — a compact history line. The x axis is TIME, so the
+  // curve stays truthful with irregular key-year anchors.
+  const vals = series.map(r => r[metric.key]);
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  const span = hi - lo || 1;
+  const first = series[0].year;
+  const last = series[series.length - 1].year;
+  return series.map((r, i) => {
+    const x = ((r.year - first) / (last - first)) * 100;
+    const y = 25 - ((r[metric.key] - lo) / span) * 21;
+    return `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(' ');
+}
+
+function buildMetrics() {
+  dom.metricList.innerHTML = METRICS.map(m => {
+    const path = sparkPath(m);
+    return `
+      <article class="metric" data-key="${m.key}" style="--accent:${m.css}">
+        <div class="metric__head">
+          <span class="metric__label">${m.label}</span>
+          <span class="metric__value">
+            <span data-num>0</span><span class="metric__unit">${m.unit}</span>
+          </span>
+        </div>
+        <div class="bar" aria-hidden="true">
+          <span class="bar__fill" data-bar></span>
+          <span class="bar__base" data-base></span>
+        </div>
+        <div class="spark-wrap">
+          <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <clipPath id="sparkClip-${m.key}"><rect x="0" y="0" width="0" height="28" data-clip /></clipPath>
+            </defs>
+            <path class="spark__line" d="${path}" />
+            <g clip-path="url(#sparkClip-${m.key})"><path class="spark__line spark__line--hot" d="${path}" /></g>
+          </svg>
+          <span class="spark__marker" data-dot></span>
+        </div>
+        <div class="metric__foot">
+          <span class="metric__delta" data-delta>—</span>
+          <span class="since">vs 1950</span>
+        </div>
+      </article>`;
+  }).join('');
+
+  // Cache element references for the animation loop.
+  for (const m of METRICS) {
+    const root = dom.metricList.querySelector(`[data-key="${m.key}"]`);
+    // The baseline is whatever the series actually starts at, so editing the
+    // JSON's first row keeps every "vs 1950" delta honest.
+    m.base = series[0][m.key];
+    m.el = {
+      root,
+      num: root.querySelector('[data-num]'),
+      bar: root.querySelector('[data-bar]'),
+      base: root.querySelector('[data-base]'),
+      clip: root.querySelector('[data-clip]'),
+      dot: root.querySelector('[data-dot]'),
+      delta: root.querySelector('[data-delta]'),
+      spark: root.querySelector('.spark')
+    };
+    m._sparkH = m.el.spark.clientHeight || 24;
+    const basePct = norm(m.base, m.domain[0], m.domain[1]) * 100;
+    m.el.base.style.left = `${basePct}%`;
+
+    const values = series.map(r => r[m.key]);
+    m._lo = Math.min(...values);
+    m._hi = Math.max(...values);
+  }
+}
+
+function buildTicks() {
+  const years = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020, 2024];
+  const keys = new Set([1950, 1980, 2000, 2024]);
+  dom.ticks.innerHTML = years.map(y => `
+    <button class="tick" data-year="${y}" style="left:${YEAR_TO_PCT(y)}%"
+      data-minor="${!keys.has(y)}" aria-label="Jump to ${y}">${y}</button>
+  `).join('');
+  dom.ticks.querySelectorAll('.tick').forEach(btn => {
+    btn.addEventListener('click', () => flyToYear(Number(btn.dataset.year)));
+  });
+  refreshTickCache();
+}
+
+// Ticks hidden by a media query cannot be highlighted, so cache what is visible.
+let tickCache = [];
+function refreshTickCache() {
+  tickCache = Array.from(dom.ticks.querySelectorAll('.tick'))
+    .filter(t => t.offsetWidth > 0)
+    .map(t => ({ el: t, year: Number(t.dataset.year) }))
+    .sort((a, b) => a.year - b.year);
+}
+
+/* -----------------------------------------------------------------------------
+   7. Procedural textures — always-present fallbacks + the cloud alpha map.
+      (The real Earth imagery streams in from unpkg; if it is blocked, the
+      generated planet keeps the scene alive.)
+   -------------------------------------------------------------------------- */
+function hash2(x, y, seed) {
+  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function valueNoise(x, y, periodX, periodY, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const wrap = (n, p) => ((n % p) + p) % p;
+  const x0 = wrap(xi, periodX), x1 = wrap(xi + 1, periodX);
+  const y0 = wrap(yi, periodY), y1 = wrap(yi + 1, periodY);
+  const a = hash2(x0, y0, seed);
+  const b = hash2(x1, y0, seed);
+  const c = hash2(x0, y1, seed);
+  const d = hash2(x1, y1, seed);
+  const top = a + (b - a) * u;
+  const bottom = c + (d - c) * u;
+  return top + (bottom - top) * v;
+}
+
+function fbm(u, v, octaves, seed, baseX, baseY) {
+  let sum = 0, amp = 0.55, fx = baseX, fy = baseY;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * valueNoise(u * fx, v * fy, fx, fy, seed + i * 17.3);
+    amp *= 0.5;
+    fx *= 2;
+    fy *= 2;
+  }
+  return sum;
+}
+
+function buildProceduralTextures() {
+  // --- day / topo ---
+  const W = 640, H = 320;
+  const day = document.createElement('canvas'); day.width = W; day.height = H;
+  const topo = document.createElement('canvas'); topo.width = W; topo.height = H;
+  const dctx = day.getContext('2d');
+  const tctx = topo.getContext('2d');
+  const dImg = dctx.createImageData(W, H);
+  const tImg = tctx.createImageData(W, H);
+
+  for (let y = 0; y < H; y++) {
+    const v = y / H;
+    const lat = (v - 0.5) * Math.PI;
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      const n = fbm(u, v, 5, 3.1, 2.4, 1.2);
+      const detail = fbm(u, v, 4, 11.7, 9, 4.5);
+      const elevation = n * 0.78 + detail * 0.22;
+      const land = smoothstep(0.47, 0.53, elevation);
+      const ice = smoothstep(0.74, 0.9, Math.abs(lat) / (Math.PI / 2));
+      const i = (y * W + x) * 4;
+
+      // ocean
+      let r = lerp(3, 10, elevation);
+      let g = lerp(18, 44, elevation);
+      let b = lerp(38, 78, elevation);
+      // land
+      const lr = lerp(30, 112, detail) + elevation * 30;
+      const lg = lerp(58, 96, detail) + elevation * 18;
+      const lb = lerp(34, 62, detail);
+      r = lerp(r, lr, land);
+      g = lerp(g, lg, land);
+      b = lerp(b, lb, land);
+      // poles
+      r = lerp(r, 232, ice);
+      g = lerp(g, 242, ice);
+      b = lerp(b, 250, ice);
+
+      dImg.data[i] = r;
+      dImg.data[i + 1] = g;
+      dImg.data[i + 2] = b;
+      dImg.data[i + 3] = 255;
+
+      const t = clamp(0.35 + (elevation - 0.5) * 1.4 + land * 0.22, 0, 1) * 255;
+      tImg.data[i] = t;
+      tImg.data[i + 1] = t;
+      tImg.data[i + 2] = t;
+      tImg.data[i + 3] = 255;
+    }
+  }
+  dctx.putImageData(dImg, 0, 0);
+  tctx.putImageData(tImg, 0, 0);
+
+  // --- night lights ---
+  const night = document.createElement('canvas'); night.width = W; night.height = H;
+  const nctx = night.getContext('2d');
+  const nImg = nctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const v = y / H;
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      const elevation = fbm(u, v, 5, 3.1, 2.4, 1.2);
+      const land = smoothstep(0.48, 0.54, elevation);
+      const pop = fbm(u, v, 4, 27.3, 22, 11);
+      const spark = hash2(x * 0.37, y * 0.37, 5.1);
+      const lights = land * smoothstep(0.52, 0.78, pop) * smoothstep(0.72, 0.99, spark);
+      const i = (y * W + x) * 4;
+      nImg.data[i] = 255 * lights;
+      nImg.data[i + 1] = 208 * lights;
+      nImg.data[i + 2] = 138 * lights;
+      nImg.data[i + 3] = 255;
+    }
+  }
+  nctx.putImageData(nImg, 0, 0);
+
+  // --- clouds (seamless alpha) ---
+  const CW = 512, CH = 256;
+  const cloud = document.createElement('canvas'); cloud.width = CW; cloud.height = CH;
+  const cctx = cloud.getContext('2d');
+  const cImg = cctx.createImageData(CW, CH);
+  for (let y = 0; y < CH; y++) {
+    const v = y / CH;
+    const lat = (v - 0.5) * Math.PI;
+    const belt = 0.72 + 0.28 * Math.cos(lat * 5.2);
+    for (let x = 0; x < CW; x++) {
+      const u = x / CW;
+      let n = fbm(u, v, 5, 41.7, 12, 6);
+      n = smoothstep(0.50, 0.67, n * belt);
+      const polar = 1 - smoothstep(0.78, 0.99, Math.abs(v - 0.5) * 2) * 0.55;
+      const a = clamp(n * polar, 0, 1) * 255;
+      const i = (y * CW + x) * 4;
+      cImg.data[i] = a;
+      cImg.data[i + 1] = a;
+      cImg.data[i + 2] = a;
+      cImg.data[i + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+
+  return { day, night, topo, cloud };
+}
+
+/* -----------------------------------------------------------------------------
+   8. GLSL
+   -------------------------------------------------------------------------- */
+const NOISE_GLSL = `
+  float tpHash(vec2 p){
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float tpNoise(vec2 p){
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = tpHash(i);
+    float b = tpHash(i + vec2(1.0, 0.0));
+    float c = tpHash(i + vec2(0.0, 1.0));
+    float d = tpHash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+`;
+
+/* ---- Earth: day/night blend, relief, ocean glint, Fresnel atmosphere ---- */
+const EARTH_VERT = `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    vUv = uv;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const EARTH_FRAG = `
+  uniform sampler2D uDay;
+  uniform sampler2D uNight;
+  uniform sampler2D uTopo;
+  uniform vec3 uSunDir;
+  uniform float uCo2;
+  uniform float uWarm;
+  uniform float uAtmo;
+  uniform float uNightLights;
+
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main(){
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L = normalize(uSunDir);
+
+    float sun = dot(N, L);
+    float dayAmt = smoothstep(-0.16, 0.24, sun);
+
+    vec3 day = texture2D(uDay, vUv).rgb;
+    vec3 night = texture2D(uNight, vUv).rgb;
+    float topo = texture2D(uTopo, vUv).r;
+
+    // Land mask computed in perceptual space: ocean is blue-dominant, land is
+    // red-dominant, which separates the two reliably on Blue Marble imagery.
+    vec3 daySrgb = pow(max(day, 0.0), vec3(0.4545));
+    float land = smoothstep(0.015, 0.105, daySrgb.r - daySrgb.b);
+    float ocean = 1.0 - land;
+
+    // Sun-lit surface, with a thin blue ambient so the night side is readable.
+    vec3 col = day * (0.04 + 1.55 * max(sun, 0.0));
+    col += day * vec3(0.055, 0.105, 0.185) * (1.0 - dayAmt) * 0.9;
+
+    // City lights only on the night side.
+    col += night * vec3(1.2, 0.95, 0.65) * uNightLights * (1.0 - dayAmt);
+
+    // Ocean sun-glint (Blinn-Phong), tight and restrained.
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), 420.0) * ocean * dayAmt;
+    col += spec * vec3(0.72, 0.88, 1.0) * 0.30;
+
+    // Terrain relief from the topology map.
+    float relief = mix(1.0, 0.82 + 0.34 * smoothstep(0.42, 0.78, topo), 0.6 * land);
+    col *= relief;
+
+    // Warming tint driven by the temperature anomaly.
+    col = mix(col, col * vec3(1.10, 0.95, 0.84) + vec3(0.022, 0.006, 0.0), uWarm * 0.6);
+
+    // Fresnel atmosphere hugging the limb.
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+    vec3 atmoCol = mix(vec3(0.14, 0.42, 0.95), vec3(0.48, 0.84, 1.0), dayAmt);
+    col += atmoCol * fres * uAtmo * (0.30 + 0.7 * dayAmt);
+
+    // A faint CO₂ haze on the illuminated limb.
+    col += vec3(0.055, 0.048, 0.02) * uCo2 * dayAmt;
+
+    // Photographic limb darkening.
+    col *= 1.0 - 0.26 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/* ---- Atmosphere glow shell (rendered on the back face, additive) ---- */
+const ATMO_VERT = `
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const ATMO_FRAG = `
+  uniform vec3 uSunDir;
+  uniform float uStrength;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.6);
+    float sun = smoothstep(-0.6, 0.55, dot(N, normalize(uSunDir)));
+    vec3 col = mix(vec3(0.08, 0.30, 0.85), vec3(0.55, 0.86, 1.0), sun);
+    gl_FragColor = vec4(col, fres * (0.22 + 0.78 * sun) * uStrength);
+  }
+`;
+
+/* ---- CO₂ particle shell ---- */
+const PARTICLE_VERT = `
+  uniform float uTime;
+  uniform float uDensity;
+  uniform float uThickness;
+  uniform float uPixelRatio;
+  uniform float uOpacity;
+  attribute float aSeed;
+  attribute float aScale;
+  varying float vAlpha;
+  varying float vHeat;
+
+  void main(){
+    vec3 p = position * uThickness;
+
+    // Each particle drifts on its own slow orbit.
+    float ang = uTime * (0.028 + aSeed * 0.05);
+    float c = cos(ang);
+    float s = sin(ang);
+    p.xz = mat2(c, -s, s, c) * p.xz;
+    p.y += sin(uTime * 0.32 + aSeed * 31.4) * 0.018;
+
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+
+    // Density gate: a rising CO₂ level reveals more of the shell.
+    float reveal = smoothstep(0.0, 0.18, uDensity - aSeed * 0.9);
+    vAlpha = reveal * uOpacity * 0.9;
+    vHeat = clamp(uDensity * 0.9 + aSeed * 0.12, 0.0, 1.0);
+
+    gl_PointSize = aScale * uPixelRatio * (220.0 / max(-mv.z, 0.001)) * (0.6 + 0.5 * uDensity);
+    gl_PointSize = clamp(gl_PointSize, 1.0, 16.0);
+  }
+`;
+
+const PARTICLE_FRAG = `
+  varying float vAlpha;
+  varying float vHeat;
+  void main(){
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float glow = pow(1.0 - d * 2.0, 2.4);
+    vec3 cool = vec3(0.26, 0.82, 1.0);
+    vec3 warm = vec3(1.0, 0.50, 0.17);
+    vec3 col = mix(cool, warm, smoothstep(0.32, 0.96, vHeat));
+    gl_FragColor = vec4(col, glow * vAlpha * 0.9);
+  }
+`;
+
+/* ---- Polar ice caps (GPU-shaped spherical cap) ---- */
+const ICE_VERT = `
+  uniform float uMaxAngle;
+  uniform float uSouth;
+  uniform float uTime;
+  uniform float uMelt;
+  attribute float aT;
+  attribute float aAng;
+  varying float vT;
+  varying float vAng;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main(){
+    // Ragged, melting rim: the cap's polar extent is driven entirely by uMaxAngle.
+    float wobble = sin(aAng * 9.0 + 1.3) * 0.5 + sin(aAng * 17.0 + 4.2) * 0.28;
+    float theta = aT * uMaxAngle + wobble * 0.028 * aT * (0.4 + uMelt);
+
+    vec3 dir = vec3(sin(theta) * cos(aAng), cos(theta) * uSouth, sin(theta) * sin(aAng));
+    vec3 pos = dir * 1.011;
+
+    vT = aT;
+    vAng = aAng;
+    vWorldNormal = normalize(mat3(modelMatrix) * dir);
+    vec4 world = modelMatrix * vec4(pos, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const ICE_FRAG = `
+  uniform vec3 uSunDir;
+  uniform float uMelt;
+  uniform float uLevel;
+  uniform float uTime;
+  varying float vT;
+  varying float vAng;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  ${NOISE_GLSL}
+
+  void main(){
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L = normalize(uSunDir);
+
+    float n = tpNoise(vec2(vAng * 4.0, vT * 11.0)) * 0.62
+            + tpNoise(vec2(vAng * 13.0, vT * 30.0)) * 0.38;
+
+    float edge = smoothstep(1.0, 0.78, vT + (n - 0.5) * 0.09);
+    float micro = 0.86 + 0.14 * tpNoise(vec2(vAng * 40.0, vT * 90.0));
+
+    vec3 white = vec3(0.94, 0.975, 1.0);
+    vec3 blue = vec3(0.44, 0.68, 0.92);
+    vec3 col = mix(blue, white, smoothstep(0.0, 0.85, 1.0 - vT) * micro);
+
+    // Meltwater darkening near the seasonal edge.
+    col = mix(col, vec3(0.28, 0.52, 0.78), smoothstep(0.55, 1.0, vT) * 0.35 * (0.35 + 0.65 * uMelt));
+
+    float sun = smoothstep(-0.22, 0.35, dot(N, L));
+    col *= 0.28 + 1.0 * sun;
+
+    // Cold rim light so the caps read against the dark limb.
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
+    col += vec3(0.32, 0.68, 1.0) * fres * 0.32;
+
+    gl_FragColor = vec4(col, edge * uLevel * (0.55 + 0.45 * sun));
+  }
+`;
+
+/* ---- Forest aura overlay (land mask derived from the Earth texture) ---- */
+const FOREST_VERT = `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    vUv = uv;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const FOREST_FRAG = `
+  uniform sampler2D uDay;
+  uniform sampler2D uTopo;
+  uniform float uTime;
+  uniform float uHealth;
+  uniform float uStress;
+  uniform float uLevel;
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main(){
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+
+    vec3 day = texture2D(uDay, vUv).rgb;
+    vec3 daySrgb = pow(max(day, 0.0), vec3(0.4545));
+    float land = smoothstep(0.015, 0.10, daySrgb.r - daySrgb.b);
+    float bright = smoothstep(0.60, 0.80, dot(daySrgb, vec3(0.3333)));
+    land *= 1.0 - bright;                     // skip ice sheets / snow
+    if (land < 0.01) discard;
+
+    // Organic patches and a slow travelling pulse, both sourced from the
+    // topology map so no extra texture is required.
+    float n1 = texture2D(uTopo, vUv * 2.0 + vec2(uTime * 0.0022, 0.0)).r;
+    float n2 = texture2D(uTopo, vUv * 6.0 - vec2(0.0, uTime * 0.0015)).r;
+    float organic = smoothstep(0.30, 0.82, n1 * 0.65 + n2 * 0.35);
+    float pulse = 0.55 + 0.45 * sin(vUv.x * 28.0 - uTime * 1.05 + vUv.y * 9.0);
+
+    float intensity = uHealth * (0.30 + 0.70 * organic) * (0.55 + 0.65 * pulse);
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
+    float alpha = land * intensity * uLevel * (0.34 + 0.85 * fres);
+
+    vec3 green = mix(vec3(0.05, 0.92, 0.40), vec3(0.58, 1.0, 0.60), organic);
+    vec3 amber = vec3(1.0, 0.52, 0.14);
+    vec3 col = mix(green, amber, uStress * (0.35 + 0.65 * (1.0 - organic)));
+
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+/* ---- Clouds ---- */
+const CLOUD_VERT = `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    vUv = uv;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const CLOUD_FRAG = `
+  uniform sampler2D uMap;
+  uniform vec3 uSunDir;
+  uniform float uTime;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main(){
+    float a = texture2D(uMap, vUv + vec2(uTime * 0.0032, 0.0)).r;
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float sun = smoothstep(-0.3, 0.5, dot(N, normalize(uSunDir)));
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.6);
+    float alpha = a * uOpacity * (0.10 + 0.90 * sun) * (0.85 + 0.30 * fres);
+    vec3 col = mix(vec3(0.38, 0.50, 0.70), vec3(0.82, 0.88, 0.96), sun);
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.55));
+  }
+`;
+
+/* ---- Stars ---- */
+const STAR_VERT = `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aTint;
+  varying float vAlpha;
+  varying float vTint;
+  void main(){
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = aSize * uPixelRatio;
+    vAlpha = 0.30 + 0.70 * (0.5 + 0.5 * sin(uTime * 0.55 + aPhase * 6.2831));
+    vTint = aTint;
+  }
+`;
+
+const STAR_FRAG = `
+  varying float vAlpha;
+  varying float vTint;
+  void main(){
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float core = pow(1.0 - d * 2.0, 2.6);
+    vec3 cool = vec3(0.62, 0.80, 1.0);
+    vec3 warm = vec3(1.0, 0.88, 0.72);
+    gl_FragColor = vec4(mix(cool, warm, vTint), core * vAlpha * 0.9);
+  }
+`;
+
+/* -----------------------------------------------------------------------------
+   9. Three.js scene
+   -------------------------------------------------------------------------- */
+const canvas = document.getElementById('scene');
+
+function viewportSize() {
+  const root = document.documentElement;
+  return {
+    w: root.clientWidth || window.innerWidth,
+    h: root.clientHeight || window.innerHeight
+  };
+}
+
+const initialView = viewportSize();
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+} catch (err) {
+  if (dom.bootError) dom.bootError.hidden = false;
+  throw err;
+}
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW_POWER ? 1.4 : IS_MOBILE ? 1.75 : 2));
+renderer.setSize(initialView.w, initialView.h, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.98;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// A lost GPU context cannot be repaired reliably in-place; explain and reload.
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  state.contextLost = true;
+  if (dom.ctxLost) dom.ctxLost.hidden = false;
+}, false);
+canvas.addEventListener('webglcontextrestored', () => location.reload(), false);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(42, initialView.w / initialView.h, 0.05, 400);
+camera.position.set(0, 0.4, 3.1);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.enablePan = false;
+controls.rotateSpeed = 0.52;
+controls.zoomSpeed = 0.8;
+controls.minDistance = 1.62;
+controls.maxDistance = 11;
+controls.autoRotate = false;
+controls.autoRotateSpeed = 0.32;
+controls.target.set(0, 0, 0);
+controls.enabled = false;
+
+const SUN_DIR = new THREE.Vector3(0.74, 0.26, 0.62).normalize();
+const clock = new THREE.Clock();
+
+/* ---- procedural textures & placeholder swaps ---- */
+const proc = buildProceduralTextures();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+function canvasTexture(canvasEl, colorSpace, wrap) {
+  const t = new THREE.CanvasTexture(canvasEl);
+  t.colorSpace = colorSpace;
+  t.anisotropy = maxAniso;
+  if (wrap) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  t.needsUpdate = true;
+  return t;
+}
+
+const texDay = canvasTexture(proc.day, THREE.SRGBColorSpace);
+const texNight = canvasTexture(proc.night, THREE.SRGBColorSpace);
+const texTopo = canvasTexture(proc.topo, THREE.NoColorSpace);
+const texCloud = canvasTexture(proc.cloud, THREE.NoColorSpace, true);
+
+/* -----------------------------------------------------------------------------
+   10. Globe assembly
+   -------------------------------------------------------------------------- */
+const globe = new THREE.Group();
+globe.rotation.y = 0.18;
+scene.add(globe);
+
+const earthUniforms = {
+  uDay: { value: texDay },
+  uNight: { value: texNight },
+  uTopo: { value: texTopo },
+  uSunDir: { value: SUN_DIR },
+  uCo2: { value: 0.1 },
+  uWarm: { value: 0 },
+  uAtmo: { value: 0.6 },
+  uNightLights: { value: 1.15 }
+};
+
+const earthMaterial = new THREE.ShaderMaterial({
+  uniforms: earthUniforms,
+  vertexShader: EARTH_VERT,
+  fragmentShader: EARTH_FRAG
+});
+
+const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 144, 96), earthMaterial);
+globe.add(earth);
+
+// Forest aura, a hair above the surface.
+const forestUniforms = {
+  uDay: { value: texDay },
+  uTopo: { value: texTopo },
+  uTime: { value: 0 },
+  uHealth: { value: 0.9 },
+  uStress: { value: 0.2 },
+  uLevel: { value: 1 }
+};
+
+const forestShell = new THREE.Mesh(
+  new THREE.SphereGeometry(1.004, 128, 80),
+  new THREE.ShaderMaterial({
+    uniforms: forestUniforms,
+    vertexShader: FOREST_VERT,
+    fragmentShader: FOREST_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  })
+);
+forestShell.renderOrder = 1;
+globe.add(forestShell);
+
+// ---------------------------------------------------------------- ice caps
+function makeIceCapGeometry(segments = 128, rings = 26) {
+  const geo = new THREE.BufferGeometry();
+  const count = (rings + 1) * (segments + 1);
+  const positions = new Float32Array(count * 3);
+  const aT = new Float32Array(count);
+  const aAng = new Float32Array(count);
+  const indices = [];
+
+  let ptr = 0;
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    for (let j = 0; j <= segments; j++) {
+      aT[ptr] = t;
+      aAng[ptr] = (j / segments) * Math.PI * 2;
+      ptr++;
+    }
+  }
+  const stride = segments + 1;
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < segments; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aT', new THREE.BufferAttribute(aT, 1));
+  geo.setAttribute('aAng', new THREE.BufferAttribute(aAng, 1));
+  geo.setIndex(indices);
+  return geo;
+}
+
+function makeIceCap(south) {
+  const uniforms = {
+    uSunDir: { value: SUN_DIR },
+    uMaxAngle: { value: south ? 0.5 : 0.44 },
+    uSouth: { value: south ? -1 : 1 },
+    uTime: { value: 0 },
+    uMelt: { value: 0 },
+    uLevel: { value: 1 }
+  };
+  const mesh = new THREE.Mesh(
+    makeIceCapGeometry(),
+    new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: ICE_VERT,
+      fragmentShader: ICE_FRAG,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  globe.add(mesh);
+  return { mesh, uniforms };
+}
+
+const northCap = makeIceCap(false);
+const southCap = makeIceCap(true);
+
+// ---------------------------------------------------------------- clouds
+const cloudUniforms = {
+  uMap: { value: texCloud },
+  uSunDir: { value: SUN_DIR },
+  uTime: { value: 0 },
+  uOpacity: { value: 0.75 }
+};
+const cloudShell = new THREE.Mesh(
+  new THREE.SphereGeometry(1.018, 96, 64),
+  new THREE.ShaderMaterial({
+    uniforms: cloudUniforms,
+    vertexShader: CLOUD_VERT,
+    fragmentShader: CLOUD_FRAG,
+    transparent: true,
+    depthWrite: false
+  })
+);
+cloudShell.renderOrder = 3;
+globe.add(cloudShell);
+
+// ---------------------------------------------------------------- atmosphere
+const atmoUniforms = {
+  uSunDir: { value: SUN_DIR },
+  uStrength: { value: 0.72 }
+};
+const atmosphere = new THREE.Mesh(
+  new THREE.SphereGeometry(1.16, 64, 48),
+  new THREE.ShaderMaterial({
+    uniforms: atmoUniforms,
+    vertexShader: ATMO_VERT,
+    fragmentShader: ATMO_FRAG,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending
+  })
+);
+atmosphere.renderOrder = 4;
+scene.add(atmosphere);
+
+// The scene glow is produced by the atmosphere shader + bloom; no halo quad is
+// needed (a screen-facing additive sprite would draw over the globe).
+
+/* -----------------------------------------------------------------------------
+   11. CO₂ particle shell — 14,000 additive points
+   -------------------------------------------------------------------------- */
+const PARTICLE_COUNT = 14000;
+const particleGeo = new THREE.BufferGeometry();
+{
+  const pos = new Float32Array(PARTICLE_COUNT * 3);
+  const seeds = new Float32Array(PARTICLE_COUNT);
+  const scales = new Float32Array(PARTICLE_COUNT);
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const u = Math.random();
+    const v = Math.random();
+    const theta = u * Math.PI * 2;
+    const phi = Math.acos(2 * v - 1);
+    // Bias the shell toward the surface: a breathable haze, not a fog ball.
+    const r = 1.045 + Math.pow(Math.random(), 2.4) * 0.52;
+    const sx = Math.sin(phi) * Math.cos(theta);
+    const sy = Math.cos(phi);
+    const sz = Math.sin(phi) * Math.sin(theta);
+
+    pos[i * 3] = sx * r;
+    pos[i * 3 + 1] = sy * r * 0.985;
+    pos[i * 3 + 2] = sz * r;
+
+    seeds[i] = Math.random();
+    scales[i] = 0.012 + Math.pow(Math.random(), 2.1) * 0.052;
+  }
+
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  particleGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+  particleGeo.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
+}
+
+const particleUniforms = {
+  uTime: { value: 0 },
+  uDensity: { value: 0.15 },
+  uThickness: { value: 1 },
+  uPixelRatio: { value: renderer.getPixelRatio() },
+  uOpacity: { value: 1 }
+};
+
+const particles = new THREE.Points(particleGeo, new THREE.ShaderMaterial({
+  uniforms: particleUniforms,
+  vertexShader: PARTICLE_VERT,
+  fragmentShader: PARTICLE_FRAG,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+}));
+particles.frustumCulled = false;
+particles.renderOrder = 5;
+scene.add(particles);
+
+/* -----------------------------------------------------------------------------
+   12. Starfield
+   -------------------------------------------------------------------------- */
+{
+  const COUNT = IS_MOBILE ? 1800 : 2800;
+  const pos = new Float32Array(COUNT * 3);
+  const size = new Float32Array(COUNT);
+  const phase = new Float32Array(COUNT);
+  const tint = new Float32Array(COUNT);
+
+  for (let i = 0; i < COUNT; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 26 + Math.random() * 54;
+    pos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+    pos[i * 3 + 1] = Math.cos(phi) * r;
+    pos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+    size[i] = 0.5 + Math.pow(Math.random(), 3) * 1.7;
+    phase[i] = Math.random();
+    tint[i] = Math.random();
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(tint, 1));
+
+  const starUniforms = {
+    uTime: { value: 0 },
+    uPixelRatio: { value: renderer.getPixelRatio() }
+  };
+
+  const stars = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: starUniforms,
+    vertexShader: STAR_VERT,
+    fragmentShader: STAR_FRAG,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,        // the globe must occlude stars behind it
+    blending: THREE.AdditiveBlending
+  }));
+  stars.frustumCulled = false;
+  stars.renderOrder = -10;
+  scene.add(stars);
+
+  // expose for the loop
+  particleUniforms.uTime.value = 0;
+  scene.userData.starUniforms = starUniforms;
+}
+
+/* -----------------------------------------------------------------------------
+   13. Post-processing
+   The OutputPass is always present so the custom ShaderMaterials get the same
+   tone mapping + sRGB encoding on every device. Bloom is the expensive part,
+   so it is only added on larger screens (and can be disabled with ?bloom=0).
+   -------------------------------------------------------------------------- */
+let bloomPass = null;
+const USE_BLOOM = !LOW_POWER && window.innerWidth > 820 && PARAMS.get('bloom') !== '0';
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+if (USE_BLOOM) {
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.26,   // strength
+    0.45,   // radius
+    1.15    // threshold
+  );
+  composer.addPass(bloomPass);
+}
+composer.addPass(new OutputPass());
+
+/* -----------------------------------------------------------------------------
+   14. Camera framing
+   -------------------------------------------------------------------------- */
+function fitDistance() {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  const fov = Math.min(vFov, hFov);
+  const radius = 1.52;               // globe + atmosphere + breathing room
+  return clamp(radius / Math.tan(fov / 2), 2.75, 9.5);
+}
+
+let baseDistance = fitDistance();
+let userZoomFactor = 1;
+let introActive = false;
+
+function applyBaseDistance() {
+  camera.position.setLength(baseDistance * userZoomFactor);
+}
+
+camera.position.set(0, 0.45, baseDistance);
+applyBaseDistance();
+camera.lookAt(0, 0, 0);
+
+/* -----------------------------------------------------------------------------
+   15. Data loading
+   -------------------------------------------------------------------------- */
+function setLoaderProgress(done, total) {
+  const pct = Math.round((done / total) * 100);
+  if (dom.loaderFill) dom.loaderFill.style.width = `${pct}%`;
+  if (dom.loaderPct) dom.loaderPct.textContent = `${pct}%`;
+  if (dom.loaderStatus) {
+    const labels = ['Fetching planetary record', 'Loading surface imagery', 'Painting night lights', 'Reading terrain', 'Almost there'];
+    dom.loaderStatus.textContent = labels[Math.min(labels.length - 1, Math.floor((done / total) * labels.length))];
+  }
+}
+
+function loadTexture(url, colorSpace) {
+  return new Promise(resolve => {
+    new THREE.TextureLoader().load(
+      url,
+      tex => {
+        tex.colorSpace = colorSpace;
+        tex.anisotropy = maxAniso;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        resolve(tex);
+      },
+      undefined,
+      err => {
+        console.warn('[TerraPulse] texture failed, keeping procedural fallback:', url, err?.message || '');
+        resolve(null);
+      }
+    );
+  });
+}
+
+async function loadClimateData() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch('./data/climate.json', { cache: 'no-cache', signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const rows = Array.isArray(json) ? json : json.series;
+    if (!Array.isArray(rows) || rows.length < 4) throw new Error('malformed series');
+    const clean = rows
+      .filter(r => r && Number.isFinite(r.year))
+      .map(r => ({
+        year: Number(r.year),
+        co2: Number(r.co2),
+        temp: Number(r.temp),
+        ice: Number(r.ice),
+        forest: Number(r.forest)
+      }))
+      .filter(r => METRIC_KEYS.every(k => Number.isFinite(r[k])))
+      .sort((a, b) => a.year - b.year);
+    if (clean.length < 4) throw new Error('insufficient rows');
+    return clean;
+  } catch (err) {
+    console.warn('[TerraPulse] using embedded climate series:', err.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   16. HUD updates
+   -------------------------------------------------------------------------- */
+let currentBand = -1;
+let currentFocus = '';
+let lastHudPaint = 0;
+
+function bandFor(year) {
+  return BANDS.find(b => year >= b.from && year <= b.to) || BANDS[BANDS.length - 1];
+}
+
+function splitWords(text) {
+  return text.split(/\s+/).map(w => `<span>${w}</span>`).join(' ');
+}
+
+function updateNarrative(year, focus, force = false) {
+  const band = bandFor(year);
+  const index = BANDS.indexOf(band);
+  if (!force && index === currentBand && focus === currentFocus) return;
+
+  const bandChanged = index !== currentBand;
+  currentBand = index;
+  currentFocus = focus;
+
+  dom.storyEra.textContent = `${band.from} — ${band.to}`;
+  dom.storyTitle.textContent = band.title;
+  dom.storyLayer.dataset.layer = focus;
+
+  if (bandChanged) {
+    dom.storyBody.innerHTML = splitWords(band.body);
+    dom.storyBody.setAttribute('aria-label', band.body);
+    if (!REDUCED_MOTION) {
+      gsap.fromTo(dom.storyTitle, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' });
+      gsap.fromTo(dom.storyBody.querySelectorAll('span'),
+        { opacity: 0, y: 12, filter: 'blur(5px)' },
+        { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.5, stagger: 0.007, ease: 'power2.out', overwrite: true });
+      gsap.fromTo(dom.storyEra, { opacity: 0 }, { opacity: 1, duration: 0.5, delay: 0.1 });
+    }
+  }
+
+  // Layer-specific readout always refreshes, even within the same band.
+  dom.storyLayerText.textContent = band.layers[focus] || band.layers.co2;
+  if (!REDUCED_MOTION) {
+    gsap.fromTo(dom.storyLayerText, { opacity: 0, y: 5 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' });
+  }
+}
+
+function updateMetrics(year) {
+  const now = performance.now();
+  if (now - lastHudPaint < 55) return;
+  lastHudPaint = now;
+
+  const s = sampleSeries(year);
+  for (const m of METRICS) {
+    const value = s[m.key];
+    const pct = norm(value, m.domain[0], m.domain[1]) * 100;
+    const delta = value - m.base;
+    const deltaPct = (delta / Math.abs(m.base)) * 100;
+
+    m.el.num.textContent = m.signed ? fmtSigned(value, m.decimals) : value.toFixed(m.decimals);
+    m.el.bar.style.width = `${pct.toFixed(2)}%`;
+
+    // The sparkline is a time series: reveal and mark it by year, not by value.
+    const yearPct = clamp(YEAR_TO_PCT(year), 0, 100);
+    m.el.clip.setAttribute('width', yearPct.toFixed(2));
+
+    const sparkPct = ((value - m._lo) / (m._hi - m._lo || 1)) * 100;
+    const sparkY = 25 - (clamp(sparkPct, 0, 100) / 100) * 21;
+    const sparkH = m._sparkH || 24;
+    m.el.dot.style.left = `${yearPct.toFixed(2)}%`;
+    m.el.dot.style.top = `${((sparkY / 28) * sparkH).toFixed(2)}px`;
+
+    const sign = delta >= 0 ? '+' : '−';
+    const pctText = m.hidePct ? '' : ` · ${sign}${Math.abs(deltaPct).toFixed(1)}%`;
+    m.el.delta.textContent = `${sign}${Math.abs(delta).toFixed(m.decimals)} ${m.short}${pctText}`;
+    const alarming = m.dir > 0 ? delta > 0 : delta < 0;
+    m.el.delta.classList.toggle('is-bad', alarming && Math.abs(deltaPct) > 1);
+    m.el.delta.classList.toggle('is-good', !alarming && Math.abs(deltaPct) > 1);
+  }
+}
+
+function syncTimelineUI(year) {
+  const rounded = Math.round(year);
+  if (!state.scrubbing) dom.slider.value = String(rounded);
+  if (dom.slider.getAttribute('aria-valuetext') !== String(rounded)) {
+    dom.slider.setAttribute('aria-valuetext', String(rounded));
+  }
+  dom.trackFill.style.width = `${YEAR_TO_PCT(year)}%`;
+  if (dom.tlYear.textContent !== String(rounded)) dom.tlYear.textContent = String(rounded);
+
+  const currentTick = dom.ticks.querySelector('.tick.is-current');
+  let nextTick = tickCache.length ? tickCache[0].el : null;
+  for (const t of tickCache) {
+    if (t.year <= year + 0.5) nextTick = t.el;
+    else break;
+  }
+  if (nextTick && nextTick !== currentTick) {
+    if (currentTick) currentTick.classList.remove('is-current');
+    nextTick.classList.add('is-current');
+  }
+}
+
+/* ---- data appendix, spoken summary, shareable URL ---- */
+function buildDataTable() {
+  if (!dom.dataTable) return;
+  const tbody = dom.dataTable.querySelector('tbody');
+  if (!tbody) return;
+  tbody.innerHTML = series.map(r => `
+    <tr data-year="${r.year}">
+      <th scope="row">${r.year}</th>
+      <td>${r.co2.toFixed(1)}</td>
+      <td>${fmtSigned(r.temp, 2)}</td>
+      <td>${r.ice.toFixed(2)}</td>
+      <td>${r.forest.toFixed(1)}</td>
+    </tr>`).join('');
+  markDataTable(state.year);
+}
+
+function markDataTable(year) {
+  if (!dom.dataTable) return;
+  let current = null;
+  for (const row of dom.dataTable.querySelectorAll('tbody tr')) {
+    row.classList.remove('is-current');
+    if (Number(row.dataset.year) <= year + 0.5) current = row;
+  }
+  if (current) current.classList.add('is-current');
+}
+
+let srTimer = 0;
+function announceYear(year) {
+  if (!dom.srSummary) return;
+  const s = sampleSeries(year);
+  const tempWord = s.temp >= 0 ? 'plus' : 'minus';
+  dom.srSummary.textContent =
+    `${Math.round(year)}. Carbon dioxide ${s.co2.toFixed(1)} parts per million. ` +
+    `Temperature anomaly ${tempWord} ${Math.abs(s.temp).toFixed(2)} degrees Celsius. ` +
+    `Arctic sea ice ${s.ice.toFixed(1)} million square kilometres. ` +
+    `Forest cover ${s.forest.toFixed(1)} million square kilometres.`;
+}
+
+let urlTimer = 0;
+function syncUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const y = String(Math.round(state.year));
+    if (url.searchParams.get('year') === y) return;
+    url.searchParams.set('year', y);
+    window.history.replaceState(null, '', url);
+  } catch (err) {
+    // file:// and sandboxed contexts can refuse history updates — non-fatal.
+  }
+}
+function scheduleUrlSync() {
+  clearTimeout(urlTimer);
+  urlTimer = window.setTimeout(syncUrl, 450);
+}
+
+let toastTimer = 0;
+function showToast(message) {
+  if (!dom.toast) return;
+  dom.toast.textContent = message;
+  dom.toast.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => dom.toast.classList.remove('is-on'), 2200);
+}
+
+/* -----------------------------------------------------------------------------
+   17. Timeline / layer / camera interactions
+   -------------------------------------------------------------------------- */
+function setYear(year) {
+  gsap.killTweensOf(state);
+  state.target = clamp(year, START_YEAR, END_YEAR);
+  dom.slider.value = String(Math.round(state.target));
+}
+
+function stopPlayback() {
+  if (!state.playing) return;
+  state.playing = false;
+  dom.playBtn.setAttribute('aria-pressed', 'false');
+  dom.playBtn.setAttribute('aria-label', 'Play timeline');
+}
+
+function togglePlayback() {
+  if (state.playing) { stopPlayback(); return; }
+  if (state.target >= END_YEAR - 0.5) state.target = START_YEAR;
+  state.playing = true;
+  dom.playBtn.setAttribute('aria-pressed', 'true');
+  dom.playBtn.setAttribute('aria-label', 'Pause timeline');
+}
+
+const SPEEDS = [1, 2, 4];
+function cycleSpeed() {
+  const next = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+  state.speed = next;
+  dom.speedBtn.textContent = `${next}×`;
+  dom.speedBtn.setAttribute('aria-label', `Playback speed: ${next} times`);
+  showToast(`Playback ${next}×`);
+}
+
+async function copyYearLink() {
+  syncUrl();
+  const url = window.location.href;
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (err) { copied = false; }
+
+  if (!copied) {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.select();
+    try { copied = document.execCommand('copy'); } catch (err) { copied = false; }
+    ta.remove();
+  }
+  showToast(copied ? `Link copied — ${Math.round(state.year)}` : 'Copy failed — use the address bar');
+}
+
+function flyToYear(year) {
+  stopPlayback();
+  gsap.killTweensOf(state);
+  gsap.to(state, {
+    target: clamp(year, START_YEAR, END_YEAR),
+    duration: 1.15,
+    ease: 'power3.inOut',
+    overwrite: true
+  });
+}
+
+const layerState = { co2: 1, ice: 1, forest: 1, cloud: 1 };
+const layerOn = { co2: true, ice: true, forest: true, cloud: true };
+
+function setLayer(name, on) {
+  layerOn[name] = on;
+
+  // Only the three data layers have narrative readouts. Turn one on to focus it;
+  // turning it off falls back to another visible data layer.
+  const FOCUSABLE = ['co2', 'ice', 'forest'];
+  if (on && name !== 'cloud') {
+    state.focusLayer = name;
+  } else if (!layerOn[state.focusLayer]) {
+    state.focusLayer = FOCUSABLE.find(k => layerOn[k]) || 'co2';
+  }
+
+  gsap.to(layerState, { [name]: on ? 1 : 0, duration: 0.75, ease: 'power2.inOut', overwrite: true });
+  const btn = document.querySelector(`.chip[data-layer="${name}"]`);
+  if (btn) btn.setAttribute('aria-pressed', String(on));
+  updateNarrative(state.year, state.focusLayer, true);
+}
+
+document.querySelectorAll('.chip[data-layer]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.layer;
+    setLayer(name, !layerOn[name]);
+  });
+});
+
+dom.slider.addEventListener('input', e => {
+  stopPlayback();
+  gsap.killTweensOf(state);
+  state.target = Number(e.target.value);
+});
+['pointerdown', 'pointerup', 'pointercancel', 'blur'].forEach(evt => {
+  dom.slider.addEventListener(evt, () => {
+    state.scrubbing = evt === 'pointerdown';
+  });
+});
+
+dom.playBtn.addEventListener('click', togglePlayback);
+dom.speedBtn.addEventListener('click', cycleSpeed);
+dom.shareBtn.addEventListener('click', copyYearLink);
+dom.metricsNote.addEventListener('click', openModal);
+
+dom.resetView.addEventListener('click', () => {
+  if (!state.ready) return;
+  userZoomFactor = 1;
+  stopPlayback();
+  gsap.to(camera.position, {
+    x: 0,
+    y: baseDistance * 0.15,
+    z: baseDistance,
+    duration: 1.5,
+    ease: 'power3.inOut',
+    onUpdate: () => camera.lookAt(0, 0, 0),
+    onComplete: () => controls.update()
+  });
+});
+
+/* ---- about modal ---- */
+let modalOpen = false;
+function openModal() {
+  modalOpen = true;
+  dom.aboutModal.classList.add('is-open');
+  if (dom.app) dom.app.inert = true;
+  gsap.fromTo(dom.aboutModal, { opacity: 0 }, { opacity: 1, duration: 0.3 });
+  gsap.fromTo(dom.aboutModal.querySelector('.modal__card'), { y: 18, scale: 0.98, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' });
+  dom.aboutClose.focus({ preventScroll: true });
+}
+function closeModal() {
+  if (!modalOpen) return;
+  modalOpen = false;
+  gsap.to(dom.aboutModal, {
+    opacity: 0,
+    duration: 0.22,
+    onComplete: () => {
+      dom.aboutModal.classList.remove('is-open');
+      dom.aboutModal.style.opacity = '';
+      if (dom.app) dom.app.inert = false;
+      dom.aboutBtn.focus({ preventScroll: true });
+    }
+  });
+}
+dom.aboutBtn.addEventListener('click', openModal);
+dom.aboutClose.addEventListener('click', closeModal);
+dom.aboutDone.addEventListener('click', closeModal);
+dom.aboutModal.addEventListener('click', e => {
+  if (e.target === dom.aboutModal) closeModal();
+});
+
+/* ---- keyboard ---- */
+const isTextEntry = el => !!(el && (
+  el.isContentEditable ||
+  el.tagName === 'TEXTAREA' ||
+  el.tagName === 'SELECT' ||
+  (el.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'submit'].includes(el.type))
+));
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); return; }
+  if (modalOpen) return;
+
+  const el = e.target instanceof HTMLElement ? e.target : null;
+  // A focused button, link or checkbox owns Space — never hijack its activation.
+  const ownsSpace = !!(el && el.closest(
+    'button, a[href], [role="button"], input[type="checkbox"], input[type="radio"], input[type="submit"]'
+  ));
+
+  if (e.code === 'Space') {
+    if (ownsSpace || isTextEntry(el)) return;
+    e.preventDefault();
+    if (!e.repeat) togglePlayback();
+    return;
+  }
+
+  // Native range inputs and text fields keep their own arrow/number keys.
+  if (isTextEntry(el) || (el && el.tagName === 'INPUT')) return;
+  if (e.repeat) return;
+
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    stopPlayback();
+    setYear(Math.round(state.target) + 1);
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    stopPlayback();
+    setYear(Math.round(state.target) - 1);
+  } else if (e.key >= '1' && e.key <= '4') {
+    const name = ['co2', 'ice', 'forest', 'cloud'][Number(e.key) - 1];
+    setLayer(name, !layerOn[name]);
+  } else if (e.key.toLowerCase() === 's') {
+    cycleSpeed();
+  }
+});
+
+/* -----------------------------------------------------------------------------
+   18. Idle auto-rotate
+   -------------------------------------------------------------------------- */
+let idleTimer = null;
+controls.addEventListener('start', () => {
+  controls.autoRotate = false;
+  clearTimeout(idleTimer);
+});
+controls.addEventListener('end', () => {
+  clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => {
+    if (!REDUCED_MOTION && state.ready) controls.autoRotate = true;
+  }, 2400);
+});
+renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+
+/* -----------------------------------------------------------------------------
+   19. Layout measurement
+   -------------------------------------------------------------------------- */
+// The topbar grows with safe areas, breakpoints and touch-target sizes, so the
+// panel offset is measured rather than hardcoded.
+function syncHudTop() {
+  if (!dom.topbar) return;
+  const root = document.documentElement;
+  const gap = parseFloat(getComputedStyle(root).getPropertyValue('--hud-gap')) || 14;
+  const top = Math.round(dom.topbar.getBoundingClientRect().bottom + gap);
+  root.style.setProperty('--hud-top', `${top}px`);
+}
+
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(syncHudTop).catch(() => {});
+}
+
+/* -----------------------------------------------------------------------------
+   20. Resize
+   -------------------------------------------------------------------------- */
+function onResize() {
+  const { w, h } = viewportSize();
+
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+
+  const previousBase = baseDistance;
+  baseDistance = fitDistance();
+
+  // Preserve the user's zoom relative to the new framing. Never move the camera
+  // while the GSAP intro is flying it in — the tween owns the position.
+  userZoomFactor = clamp((camera.position.length() / previousBase) || 1, 0.6, 3);
+  if (state.ready && !introActive) {
+    const direction = camera.position.clone().normalize();
+    camera.position.copy(direction.multiplyScalar(baseDistance * userZoomFactor));
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW_POWER ? 1.4 : w <= 980 ? 1.75 : 2));
+  renderer.setSize(w, h, false);
+
+  if (composer) {
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
+  }
+
+  particleUniforms.uPixelRatio.value = renderer.getPixelRatio();
+  const starUniforms = scene.userData.starUniforms;
+  if (starUniforms) starUniforms.uPixelRatio.value = renderer.getPixelRatio();
+
+  // The sparkline height changes across breakpoints; re-measure its scale.
+  for (const m of METRICS) {
+    if (m.el && m.el.spark) m._sparkH = m.el.spark.clientHeight || 24;
+  }
+  refreshTickCache();
+
+  controls.minDistance = 1.62;
+  controls.maxDistance = 11;
+  controls.update();
+  syncHudTop();
+}
+
+// Coalesce resize bursts (window drags, mobile URL-bar movement) into one pass.
+let resizeTimer = 0;
+function scheduleResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(onResize, 120);
+}
+
+window.addEventListener('resize', scheduleResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleResize);
+
+/* -----------------------------------------------------------------------------
+   21. Animation loop
+   -------------------------------------------------------------------------- */
+let elapsed = 0;
+let lastYearSync = -1;
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  if (state.playing) {
+    state.target += dt * 4.2 * state.speed;
+    if (state.target >= END_YEAR) {
+      state.target = END_YEAR;
+      stopPlayback();
+    }
+  }
+
+  // Critically damped smoothing so scrubbing feels physical, not steppy.
+  state.year += (state.target - state.year) * (1 - Math.exp(-dt * 5.2));
+  if (Math.abs(state.target - state.year) < 0.0008) state.year = state.target;
+
+  const s = sampleSeries(state.year);
+  const tCo2 = norm(s.co2, 285, 430);
+  const tTemp = norm(s.temp, -0.3, 1.3);
+  const tIce = norm(s.ice, 3.6, 7.7);
+  const tForest = norm(s.forest, 40, 48);
+
+  const co2Level = layerState.co2;
+  const iceLevel = layerState.ice;
+  const forestLevel = layerState.forest;
+  const cloudLevel = layerState.cloud;
+
+  // --- Earth
+  earthUniforms.uCo2.value = tCo2;
+  earthUniforms.uWarm.value = tTemp;
+  earthUniforms.uAtmo.value = 0.52 + 0.55 * tCo2;
+
+  // --- Atmosphere
+  atmoUniforms.uStrength.value = (0.62 + 0.4 * tCo2) * (0.55 + 0.45 * co2Level);
+
+  // --- CO₂ shell
+  particleUniforms.uTime.value = elapsed;
+  particleUniforms.uDensity.value = 0.12 + 0.76 * tCo2;
+  particleUniforms.uThickness.value = 1 + 0.05 * tCo2;
+  particleUniforms.uOpacity.value = co2Level;
+
+  // --- Ice caps. uMaxAngle is the cap's vertical (Y) extent: the ice line
+  //     retreats toward the pole as the September minimum shrinks.
+  const northAngle = lerp(0.14, 0.44, tIce);
+  northCap.uniforms.uMaxAngle.value = northAngle;
+  northCap.uniforms.uMelt.value = 1 - tIce;
+  northCap.uniforms.uLevel.value = iceLevel;
+  northCap.uniforms.uTime.value = elapsed;
+
+  southCap.uniforms.uMaxAngle.value = lerp(0.42, 0.54, tIce);
+  southCap.uniforms.uMelt.value = (1 - tIce) * 0.5;
+  southCap.uniforms.uLevel.value = iceLevel;
+  southCap.uniforms.uTime.value = elapsed;
+
+  // --- Forest aura
+  forestUniforms.uTime.value = elapsed;
+  forestUniforms.uHealth.value = 0.34 + 0.8 * tForest;
+  forestUniforms.uStress.value = 1 - tForest;
+  forestUniforms.uLevel.value = forestLevel;
+
+  // --- Clouds
+  cloudUniforms.uTime.value = elapsed;
+  cloudUniforms.uOpacity.value = 0.26 * cloudLevel;
+  cloudShell.visible = cloudLevel > 0.01;
+
+  // --- Planet & particles slowly rotate under the sun.
+  globe.rotation.y += dt * 0.0125;
+  particles.rotation.y -= dt * 0.006;
+
+  const starUniforms = scene.userData.starUniforms;
+  if (starUniforms) starUniforms.uTime.value = elapsed;
+
+  // --- HUD (throttled internally)
+  syncTimelineUI(state.year);
+  if (Math.round(state.year) !== lastYearSync) {
+    lastYearSync = Math.round(state.year);
+    updateNarrative(state.year, state.focusLayer);
+    markDataTable(lastYearSync);
+    scheduleUrlSync();
+    clearTimeout(srTimer);
+    srTimer = window.setTimeout(() => announceYear(lastYearSync), 650);
+  }
+  updateMetrics(state.year);
+
+  controls.update();
+
+  if (!state.contextLost) composer.render();
+
+  requestAnimationFrame(animate);
+}
+
+/* -----------------------------------------------------------------------------
+   22. Intro & reveal
+   -------------------------------------------------------------------------- */
+function revealScene() {
+  if (state.ready) return;
+  state.ready = true;
+  window.__TERRAPULSE_READY__ = true;
+
+  dom.loader.style.pointerEvents = 'none';
+  document.body.classList.remove('is-booting');
+
+  // A slow CDN may have tripped the 22s boot warning; clear it once we're up.
+  if (dom.bootError) dom.bootError.hidden = true;
+  dom.loader.classList.remove('is-error');
+
+  const finish = () => {
+    introActive = false;
+    dom.loader.style.display = 'none';
+    controls.enabled = true;
+    if (!SKIP_INTRO) controls.autoRotate = true;
+  };
+
+  if (SKIP_INTRO) {
+    // Demo / reduced-motion path: land directly on the final framing.
+    introActive = false;
+    camera.position.set(0, baseDistance * 0.15, baseDistance);
+    camera.fov = 42;
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    dom.loader.style.display = 'none';
+    document.querySelectorAll('.hud__item').forEach(el => {
+      el.style.opacity = '';
+      el.style.transform = '';
+    });
+    finish();
+    return;
+  }
+
+  introActive = true;
+  const intro = gsap.timeline({ defaults: { ease: 'power3.inOut' } });
+
+  // Fly in from deep space.
+  intro
+    .to(dom.loader, { opacity: 0, duration: 0.9, ease: 'power2.inOut' }, 0)
+    .set(dom.loader, { display: 'none' })
+    .fromTo(camera.position, {
+      x: 0,
+      y: baseDistance * 2.4,
+      z: baseDistance * 4.4
+    }, {
+      x: 0,
+      y: baseDistance * 0.15,
+      z: baseDistance,
+      duration: 3.3,
+      ease: 'power3.inOut',
+      onUpdate: () => camera.lookAt(0, 0, 0)
+    }, 0.25)
+    .fromTo(camera, { fov: 62 }, {
+      fov: 42,
+      duration: 2.4,
+      ease: 'power2.out',
+      onUpdate: () => camera.updateProjectionMatrix()
+    }, 0.25)
+    .fromTo(globe.rotation, { y: 1.5 }, { y: 0.18, duration: 3.7, ease: 'power2.out' }, 0.25)
+    .from('.topbar', { y: -26, opacity: 0, duration: 1.1 }, 1.1)
+    .from('.story', { x: -28, opacity: 0, duration: 1.1 }, 1.35)
+    .from('.metrics', { x: 28, opacity: 0, duration: 1.1 }, 1.45)
+    .from('.timeline', { y: 34, opacity: 0, duration: 1.1 }, 1.55)
+    .add(() => {
+      controls.enabled = true;
+      controls.autoRotate = true;
+      controls.update();
+    }, 3.2);
+
+  intro.eventCallback('onComplete', finish);
+}
+
+/* -----------------------------------------------------------------------------
+   23. Boot
+   -------------------------------------------------------------------------- */
+async function boot() {
+  buildMetrics();
+  buildTicks();
+  buildDataTable();
+  syncHudTop();
+  dom.slider.value = String(START_AT);
+  updateNarrative(START_AT, 'co2', true);
+  updateMetrics(START_AT);
+  syncTimelineUI(START_AT);
+
+  // The loader reports four assets: data + three textures.
+  const TOTAL = 4;
+  let done = 0;
+  const step = () => {
+    done++;
+    setLoaderProgress(done, TOTAL);
+  };
+
+  const dataPromise = loadClimateData().then(rows => { step(); return rows; });
+
+  const dayPromise = loadTexture(CDN.day, THREE.SRGBColorSpace).then(tex => {
+    step();
+    if (tex) { earthUniforms.uDay.value = tex; forestUniforms.uDay.value = tex; }
+  });
+  const nightPromise = loadTexture(CDN.night, THREE.SRGBColorSpace).then(tex => {
+    step();
+    if (tex) earthUniforms.uNight.value = tex;
+  });
+  const topoPromise = loadTexture(CDN.topo, THREE.NoColorSpace).then(tex => {
+    step();
+    if (tex) {
+      earthUniforms.uTopo.value = tex;
+      forestUniforms.uTopo.value = tex;
+    }
+  });
+
+  const rows = await dataPromise;
+  if (rows) {
+    series = rows;
+    buildMetrics();       // rebuild the sparklines + baseline markers from real data
+    buildTicks();
+    buildDataTable();
+  }
+
+  await Promise.allSettled([
+    Promise.race([
+      Promise.allSettled([dayPromise, nightPromise, topoPromise]),
+      new Promise(resolve => setTimeout(resolve, 9000))
+    ])
+  ]);
+
+  markDataTable(START_AT);
+  announceYear(START_AT);
+  animate();
+  revealScene();
+
+  if (PARAMS.get('debug') === '1') {
+    window.__tp = {
+      THREE, scene, camera, controls, state, renderer, composer, bloomPass,
+      get baseDistance() { return baseDistance; }
+    };
+  }
+}
+
+boot().catch(err => {
+  console.error('[TerraPulse] boot failed:', err);
+  if (dom.bootError) dom.bootError.hidden = false;
+  dom.loaderStatus.textContent = 'Failed to initialise';
+  dom.loader.classList.add('is-error');
+});
+</script>
+</body>
+</html>

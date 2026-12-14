@@ -1,0 +1,189 @@
+# TerraPulse
+
+An interactive 3D atlas of the climate record, 1950–2024. One HTML file, no build step,
+no runtime API calls — a Three.js globe driven by a pre-baked climate series.
+
+## What it does
+
+- Four indicators on one living globe: atmospheric CO₂, global temperature anomaly,
+  Arctic sea-ice minimum and global forest cover.
+- Scrub, play or jump through 20 key-year anchors; every visual interpolates smoothly.
+- A **data appendix** in the About dialog lists the full series, with a JSON download.
+- A **shareable URL** (`?year=2015`) and a copy-link button.
+- Playback speed control (1× / 2× / 4×).
+- Six narrative bands with per-layer readouts, pre-written (no runtime AI).
+
+## Run it locally
+
+Any static file server works. From this folder:
+
+```bash
+npx serve .          # or: npx --yes serve .
+# or
+python -m http.server 4173
+```
+
+Then open <http://localhost:4173>.
+
+> Opening `index.html` directly over `file://` also works: the atlas falls back to an
+> embedded copy of the climate series when `data/climate.json` cannot be fetched.
+
+## Deploy to Cloudflare Pages (free)
+
+**Option A — dashboard / drag & drop**
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Upload assets**.
+2. Upload this folder (`index.html`, `data/`, `_headers`).
+3. Deploy. The `_headers` file is applied automatically.
+
+**Option B — Wrangler CLI**
+
+```bash
+npx wrangler pages deploy . --project-name terrapulse
+```
+
+**Option C — Git integration**
+
+Connect the repository in the Pages dashboard, leave the build command empty and set the
+output directory to `/`.
+
+No environment variables, no server, no database. Everything runs in the browser.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Drag / one-finger drag | Rotate the globe |
+| Scroll / pinch | Zoom |
+| Timeline slider | Scrub 1950 → 2024 |
+| Play button / `Space` | Animate the timeline |
+| `1×` button / `S` | Playback speed 1× → 2× → 4× |
+| Decade ticks | Jump to that year |
+| Layer chips / `1`–`4` | Toggle CO₂ shell, ice, forest aura, clouds |
+| `←` `→` | Step one year |
+| Share icon | Copy a link to the current year |
+| Reset icon | Return the camera to the intro framing |
+| `Esc` | Close the About dialog |
+
+## Project structure
+
+```
+index.html          All markup, CSS, shaders and JS (single file)
+data/climate.json   Pre-baked climate series + sources metadata
+_headers            Cloudflare Pages security & cache headers
+LICENSE             MIT
+README.md           This file
+```
+
+Textures are loaded from unpkg (three-globe example assets) and the libraries from
+jsDelivr / Google Fonts. Procedural fallbacks (a noise-based planet, a generated cloud
+map, a canvas topology map) are built at runtime, so the scene still renders if any
+CDN image is blocked.
+
+## Data schema
+
+`data/climate.json` is fetched once at boot and never refreshed from a live API.
+
+```json
+{
+  "meta": {
+    "title": "TerraPulse Climate Series",
+    "version": "1.1.0",
+    "period": { "start": 1950, "end": 2024, "step": "irregular key years", "interpolation": "linear" },
+    "units": { "co2": "ppm", "temp": "°C", "ice": "million km²", "forest": "million km²" },
+    "baseline": { "year": 1950, "co2": 311.3, "temp": -0.17, "ice": 7.6, "forest": 47.9 },
+    "sources": [ { "metric": "co2", "name": "…", "url": "…" } ]
+  },
+  "series": [
+    { "year": 1950, "co2": 311.3, "temp": -0.17, "ice": 7.60, "forest": 47.9 },
+    { "year": 2012, "co2": 393.8, "temp": 0.65, "ice": 3.57, "forest": 41.0 }
+  ]
+}
+```
+
+- `series` must contain at least four objects with numeric `year`, `co2`, `temp`, `ice`
+  and `forest`. Rows are sorted and linearly interpolated between anchors.
+- Anchor years are irregular, so the chart can include event years (1998, 2012, 2016, 2023)
+  rather than forcing a five-year grid.
+- `meta` is informational. Sources are also listed in the in-app About dialog.
+
+Data notes: CO₂ from the NOAA/GML Mauna Loa record spliced with ice cores; temperature
+anomaly from NASA GISTEMP v4 against the 1951–1980 baseline; Arctic sea ice is the NSIDC
+September minimum; forest cover is anchored to the FAO FRA 2020 series for 1990–2020, with
+pre-1990 values reconstructed. Values are rounded for visualisation, and pre-satellite
+sea-ice / pre-1990 forest figures are indicative reconstructions, not direct observations.
+This is a storytelling visualisation, not a scientific instrument.
+
+## Visual system
+
+- **Earth** — custom shader: day/night blend, city lights, ocean sun-glint, terrain relief,
+  Fresnel atmosphere and a temperature-driven warming tint.
+- **CO₂ shell** — 14,000 additive points; density, thickness, point size and colour
+  respond to atmospheric CO₂.
+- **Ice caps** — custom spherical-cap geometry displaced on the GPU; the Arctic cap's
+  vertical extent tracks the September sea-ice minimum. The Antarctic cap is illustrative.
+- **Forest aura** — additive land overlay with an organic mask and travelling pulse,
+  dimming toward amber as forest cover falls.
+- **Clouds** — a procedurally generated seamless cloud map on a slowly rotating shell.
+- **Post-processing** — EffectComposer + OutputPass for consistent tone mapping, with a
+  restrained UnrealBloom pass on larger screens.
+
+## Accessibility
+
+- The full 20-row dataset is available as a semantic **table** in the About dialog
+  (`<caption>`, `scope` headers, current-row highlight) and as a **JSON download**.
+- A visually hidden `aria-live` region announces the year and all four values once
+  scrubbing settles.
+- Keyboard-first controls (`Space`, arrows, `1`–`4`, `S`, `Esc`).
+- The dialog traps focus with `inert`, returns focus to the trigger, and has a second
+  Close action at the bottom of long content.
+- `prefers-reduced-motion` skips the intro, auto-rotation and grain.
+- The globe is decorative; every number is readable without it.
+
+## Reliability & performance
+
+- **Quality tiers:** low-core/low-memory devices get a reduced pixel ratio, no bloom and
+  lighter backdrop blur (`is-low-power`).
+- **Failure paths:** missing textures fall back to procedural maps; the data falls back to
+  the embedded series; a lost WebGL context shows a reload card; a failed CDN boot shows
+  a retry banner; the boot warning clears itself if boot eventually succeeds.
+- **Shareable state:** the current year is written to `?year=` with `replaceState`
+  (guarded for `file://`).
+- **Resize:** coalesced (120 ms) plus `visualViewport` observation for mobile URL bars.
+
+## Responsive behaviour
+
+- HUD panels anchor to a **measured topbar offset** (`--hud-top`), so safe-area insets,
+  font loading and larger touch targets cannot cause overlaps.
+- Breakpoints: ≥1600 (wide), ≤1180, ≤980 (tablet/phone), ≤640, ≤380, short portrait
+  (≤700 h), landscape phones (≤560 h), short desktop (≤720 h), very short (≤640 h).
+- Touch: 44 px play button, 34 px slider, 38 px icon buttons, scrollable layer chips.
+- Safe-area insets on all four edges; the stage uses `100dvh`.
+- Landscape phones switch to side-by-side story/vitals panels.
+- On very short screens the decorative sparklines are dropped before any panel can collide.
+- Tested at 1920×1080, 1440×900, 1024×600, 1024×560, 1024×1366, 844×390, 768×1024,
+  390×844, 360×640 and 320×568.
+
+## Debug / demo parameters
+
+| Query | Effect |
+| --- | --- |
+| `?intro=0` | Skip the fly-in (also used for reduced-motion users) |
+| `?year=2024` | Start on a given year |
+| `?bloom=0` | Disable the bloom pass |
+| `?debug=1` | Expose a read-only `window.__tp` handle for inspection |
+
+## Limitations
+
+- Values are rounded and interpolated; this is an editorial visualisation, not a research tool.
+- The Antarctic cap and the cloud layer are decorative.
+- Land detection for the forest aura is derived from the day texture, not a land-cover dataset.
+- Libraries and textures depend on public CDNs. Import-map modules cannot carry SRI, so
+  versions are pinned and the CSP restricts script sources.
+- No offline caching beyond the embedded data fallback.
+
+## Licence
+
+Code: MIT (see `LICENSE`). Earth imagery: NASA Blue Marble / city lights via the
+`three-globe` examples. Narrative copy is original editorial text and is not generated
+at runtime.

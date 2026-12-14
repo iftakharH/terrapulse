@@ -1,0 +1,10 @@
+# tooling / editor noise
+.playwright-mcp/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+
+# local environment
+.env
+.env.*

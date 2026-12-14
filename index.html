@@ -2956,6 +2956,20 @@ function toggleTourPause() {
   else scheduleAdvance();
 }
 
+// Do not burn chapters while the tab is in the background.
+let tourPausedByHide = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (tour.active && !tour.paused) {
+      tourPausedByHide = true;
+      toggleTourPause();
+    }
+  } else if (tourPausedByHide) {
+    tourPausedByHide = false;
+    if (tour.active) toggleTourPause();
+  }
+});
+
 function endTour(restoreView = true) {
   if (!tour.active) return;
   tour.active = false;

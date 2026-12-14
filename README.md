@@ -35,31 +35,50 @@ Then open <http://localhost:4173>.
 
 ## Deploy to Cloudflare Pages (free)
 
-**Option A — dashboard / drag & drop**
+The free `*.pages.dev` subdomain is enough — no custom domain required.
 
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Upload assets**.
-2. Upload this folder (`index.html`, `data/`, `_headers`).
-3. Deploy. The `_headers` file is applied automatically.
-
-**Option B — Wrangler CLI**
+**Option A — Wrangler CLI (what this repo uses)**
 
 ```bash
+npx wrangler login                       # once, opens Cloudflare in the browser
 npx wrangler pages deploy . --project-name terrapulse
 ```
+
+The first deploy creates the project and prints the production URL
+(`https://terrapulse.pages.dev`, or the next available name). If the name is taken,
+pick another and use it below.
+
+Then finish the URL-dependent metadata and redeploy:
+
+```bash
+python scripts/set_site_url.py --url https://<your-project>.pages.dev
+npx wrangler pages deploy . --project-name <your-project>
+```
+
+`set_site_url.py` makes `og:image` / `twitter:image` absolute and adds `og:url`,
+`<link rel="canonical">`, `sitemap.xml` and the `Sitemap:` line in `robots.txt`.
+
+**Option B — dashboard / drag & drop**
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Upload assets**.
+2. Upload this folder (`index.html`, `data/`, `assets/`, `_headers`, `site.webmanifest`, `robots.txt`).
+3. Deploy, then run the metadata step above with the assigned `*.pages.dev` URL.
 
 **Option C — Git integration**
 
 Connect the repository in the Pages dashboard, leave the build command empty and set the
-output directory to `/`.
+output directory to `/`. Every push to `main` deploys.
 
 No environment variables, no server, no database. Everything runs in the browser.
 
-### After the domain is known
+### Preview deployments
 
-- Make `og:image` / `twitter:image` absolute, and add `og:url` plus
-  `<link rel="canonical">`.
-- Add a `sitemap.xml` with the production URL and reference it from `robots.txt`.
-- Verify the live `_headers` (CSP and cache) and run a link-preview validator.
+```bash
+npx wrangler pages deploy . --project-name <your-project> --branch=preview
+```
+
+Preview URLs look like `https://preview.<your-project>.pages.dev`. Keep the production
+metadata pointed at the production URL.
 
 ## Controls
 

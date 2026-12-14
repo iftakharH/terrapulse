@@ -8,6 +8,8 @@ Thumbs.db
 # local environment
 .env
 .env.*
+.wrangler/
+.dev.vars
 
 # python bytecode
 __pycache__/

@@ -573,13 +573,15 @@ svg{ display:block; }
   letter-spacing:.06em; color:#7fc8ea; border-bottom:1px dotted rgba(127,200,234,.4);
 }
 .modal__download:hover{ color:#c6f2ff; text-decoration:none; border-bottom-color:currentColor; }
-.modal__actions{ margin-top:20px; display:flex; justify-content:flex-end; }
+.modal__actions{ margin-top:20px; display:flex; justify-content:flex-end; gap:8px; }
 .modal__done{
   padding:9px 18px; border-radius:999px;
   border:1px solid var(--stroke-strong); background:rgba(126,190,255,.08);
   font-family:var(--mono); font-size:10px; letter-spacing:.06em; color:#dff3ff;
 }
 .modal__done:hover{ background:rgba(126,190,255,.16); }
+.modal__done--ghost{ background:none; border-color:var(--stroke); color:#a9c4e0; }
+.modal__done--ghost:hover{ background:rgba(126,190,255,.06); color:#eaf6ff; }
 .boot-error__retry{
   margin-left:8px; padding:3px 9px; border-radius:6px;
   border:1px solid rgba(255,111,111,.4); color:#ffd9d9;
@@ -603,6 +605,102 @@ svg{ display:block; }
 .lost button{ padding:9px 16px; border-radius:999px; background:var(--cyan); color:#031018; font-weight:600; font-size:11px; }
 body.is-low-power .panel{ backdrop-filter:blur(12px) saturate(130%); -webkit-backdrop-filter:blur(12px) saturate(130%); }
 body.is-low-power .grain{ display:none; }
+
+/* ---------- guided tour ---------- */
+.tour-btn{
+  display:inline-flex; align-items:center; gap:7px;
+  height:34px; padding:0 13px 0 10px; border-radius:999px;
+  border:1px solid color-mix(in srgb, var(--cyan) 32%, transparent);
+  background:color-mix(in srgb, var(--cyan) 9%, transparent);
+  color:#dff6ff; font-size:11px; font-weight:500; letter-spacing:.03em;
+  transition:background .2s ease, border-color .2s ease, transform .2s ease;
+}
+.tour-btn svg{ width:16px; height:16px; color:var(--cyan); }
+.tour-btn:hover{ background:color-mix(in srgb, var(--cyan) 18%, transparent); border-color:color-mix(in srgb, var(--cyan) 55%, transparent); transform:translateY(-1px); }
+body.is-touring .tour-btn{ background:color-mix(in srgb, var(--cyan) 20%, transparent); }
+
+.tour-strip{
+  display:none; margin-top:2px; padding-top:10px;
+  border-top:1px solid rgba(126,190,255,.12);
+  align-items:center; justify-content:space-between; gap:10px;
+}
+.story.is-tour .tour-strip{ display:flex; }
+.story.is-tour .story__layer{ display:none; }
+.story.is-tour .story__body{ display:block; -webkit-line-clamp:unset; max-height:5.2em; overflow:hidden; }
+.story.is-tour{
+  box-shadow:0 30px 70px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(92,225,255,.22),
+             0 0 0 1px color-mix(in srgb, var(--cyan) 18%, transparent);
+}
+.tour-strip__left{ display:flex; align-items:center; gap:10px; min-width:0; }
+.tour-step{ font-family:var(--mono); font-size:8.5px; letter-spacing:.1em; color:var(--faint); white-space:nowrap; }
+.tour-dots{ display:flex; align-items:center; gap:4px; }
+.tour-dot{
+  width:5px; height:5px; border-radius:99px; padding:0;
+  background:rgba(126,190,255,.28); transition:width .2s ease, background .2s ease;
+}
+.tour-dot:hover{ background:rgba(126,190,255,.6); }
+.tour-dot[aria-current="true"]{ width:16px; background:var(--cyan); box-shadow:0 0 8px rgba(92,225,255,.7); }
+.tour-strip__controls{ display:flex; align-items:center; gap:4px; }
+.tour-ctrl{
+  width:28px; height:28px; border-radius:8px; display:grid; place-items:center;
+  color:#9db6cf; border:1px solid transparent;
+  transition:color .18s ease, background .18s ease, border-color .18s ease;
+}
+.tour-ctrl svg{ width:14px; height:14px; }
+.tour-ctrl:hover{ color:#eaf9ff; background:rgba(126,190,255,.1); border-color:rgba(126,190,255,.18); }
+.tour-ctrl--exit{ margin-left:2px; color:var(--faint); }
+.tour-ctrl .i-play{ display:none; }
+.tour-ctrl[aria-pressed="true"] .i-pause{ display:none; }
+.tour-ctrl[aria-pressed="true"] .i-play{ display:block; }
+
+.metric{ border-radius:10px; transition:background .25s ease; cursor:pointer; }
+.metric.is-pulse{ background:rgba(126,190,255,.07); }
+
+/* ---------- first-run welcome ---------- */
+.welcome{
+  position:fixed; inset:0; z-index:48; display:grid; place-items:center;
+  padding:24px;
+  background:radial-gradient(ellipse at 50% 40%, rgba(5,12,22,.55), rgba(2,4,10,.87));
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+}
+.welcome[hidden]{ display:none; }
+.welcome__card{
+  width:min(520px, 100%); padding:30px 30px 24px; border-radius:22px; position:relative;
+  background:linear-gradient(165deg, rgba(15,28,48,.97), rgba(5,10,20,.98));
+  border:1px solid var(--stroke-strong);
+  box-shadow:0 60px 120px -40px #000, inset 0 1px 0 rgba(255,255,255,.07);
+}
+.welcome__card::before{
+  content:""; position:absolute; inset:0 0 auto 0; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(92,225,255,.6), transparent);
+}
+.welcome h2{
+  margin:12px 0 10px; font-size:30px; line-height:1.1; font-weight:500; letter-spacing:-.02em;
+  background:linear-gradient(100deg,#fff,#a9dcff); -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.welcome__lede{ margin:0 0 18px; font-size:13px; line-height:1.7; color:#a7bdd4; font-weight:300; }
+.welcome__legend{ list-style:none; margin:0 0 22px; padding:0; display:flex; flex-direction:column; gap:9px; }
+.welcome__legend li{ display:flex; align-items:center; gap:10px; font-size:11.5px; color:#b9cee2; }
+.welcome__legend b{ color:#eaf6ff; font-weight:500; }
+.wdot{ width:8px; height:8px; border-radius:50%; flex:none; }
+.wdot--co2{ background:var(--amber); box-shadow:0 0 9px var(--amber); }
+.wdot--ice{ background:var(--cyan); box-shadow:0 0 9px var(--cyan); }
+.wdot--forest{ background:var(--green); box-shadow:0 0 9px var(--green); }
+.welcome__actions{ display:flex; gap:10px; flex-wrap:wrap; }
+.welcome__primary{
+  flex:1 1 220px; padding:12px 18px; border-radius:999px;
+  background:linear-gradient(160deg,#cdf7ff,#5ce1ff 55%,#2f9fe0); color:#031018;
+  font-size:12px; font-weight:600; letter-spacing:.01em;
+  box-shadow:0 10px 26px -12px rgba(92,225,255,.9);
+  transition:transform .18s ease, box-shadow .2s ease;
+}
+.welcome__primary:hover{ transform:translateY(-1px); box-shadow:0 14px 30px -12px rgba(92,225,255,1); }
+.welcome__ghost{
+  flex:0 1 auto; padding:12px 16px; border-radius:999px;
+  border:1px solid var(--stroke-strong); color:#bcd6ec; font-size:12px;
+}
+.welcome__ghost:hover{ color:#fff; background:rgba(126,190,255,.08); }
+.welcome__note{ margin:18px 0 0; font-family:var(--mono); font-size:8.5px; letter-spacing:.05em; color:var(--faint); }
 
 /* ---------- responsive ---------- */
 
@@ -828,6 +926,25 @@ body.is-low-power .grain{ display:none; }
   .speed-btn{ height:26px; min-width:34px; font-size:9.5px; }
 }
 
+/* Tour + welcome on small screens */
+@media (max-width:640px){
+  .tour-btn{ height:32px; padding:0 10px 0 8px; font-size:10px; gap:5px; }
+  .tour-btn svg{ width:15px; height:15px; }
+  #resetView{ display:none; }
+  .welcome{ padding:14px; }
+  .welcome__card{ padding:22px 20px 18px; }
+  .welcome h2{ font-size:24px; }
+  .welcome__lede{ font-size:12px; }
+  .welcome__legend li{ font-size:10.5px; }
+  .tour-ctrl{ width:30px; height:30px; }
+}
+@media (max-width:380px){
+  .tour-btn{ width:32px; padding:0; justify-content:center; }
+  .tour-btn span{ display:none; }
+  .welcome h2{ font-size:21px; }
+  .welcome__primary{ flex-basis:100%; }
+}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{
     animation-duration:.001ms !important;
@@ -863,6 +980,13 @@ body.is-low-power .grain{ display:none; }
       </div>
 
       <div class="actions">
+        <button class="tour-btn" id="tourBtn" type="button" title="Take the guided tour">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M10 8.4l6 3.6-6 3.6z" fill="currentColor" stroke="none" />
+          </svg>
+          <span>Tour</span>
+        </button>
         <button class="icon-btn" id="shareBtn" title="Copy a link to this year" aria-label="Copy a link to this year">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
             <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1 1" />
@@ -900,12 +1024,34 @@ body.is-low-power .grain{ display:none; }
     <!-- ================= Narrative ================= -->
     <section class="story panel hud__item" aria-live="polite">
       <div class="story__top">
-        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span>Narrative</span>
+        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span><span id="storyEyebrow">Narrative</span></span>
         <span class="story__era" id="storyEra">1950 — 1964</span>
       </div>
       <h2 id="storyTitle">The Quiet Ledger</h2>
       <p class="story__body" id="storyBody">The air held 311 parts per million of carbon — a number no one thought to watch. Ice lay thick across the pole, forests kept their old accounting in silence, and the planet's fever had not yet been named.</p>
       <p class="story__layer" id="storyLayer" data-layer="co2"><span class="dot" aria-hidden="true"></span><span id="storyLayerText">Carbon sits at 311 ppm — a baseline the atmosphere will never return to.</span></p>
+
+      <div class="tour-strip" id="tourStrip">
+        <div class="tour-strip__left">
+          <span class="tour-step" id="tourStep">1 / 6</span>
+          <div class="tour-dots" id="tourDots" role="group" aria-label="Tour chapters"></div>
+        </div>
+        <div class="tour-strip__controls">
+          <button class="tour-ctrl" id="tourPrev" type="button" aria-label="Previous chapter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>
+          </button>
+          <button class="tour-ctrl" id="tourPause" type="button" aria-label="Pause tour">
+            <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="6" width="3.4" height="12" rx="1"/><rect x="13.6" y="6" width="3.4" height="12" rx="1"/></svg>
+            <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6.2v11.6c0 .8.9 1.3 1.6.9l8.7-5.8c.7-.5.7-1.5 0-2L10.6 5.3C9.9 4.9 9 5.4 9 6.2z"/></svg>
+          </button>
+          <button class="tour-ctrl" id="tourNext" type="button" aria-label="Next chapter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6l6 6-6 6"/></svg>
+          </button>
+          <button class="tour-ctrl tour-ctrl--exit" id="tourExit" type="button" aria-label="Exit tour">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- ================= Metrics ================= -->
@@ -1015,6 +1161,7 @@ body.is-low-power .grain{ display:none; }
       <span><kbd>← →</kbd>step a year</span>
       <span><kbd>1–4</kbd>toggle layers</span>
       <span><kbd>S</kbd>1× / 2× / 4×</span>
+      <span><kbd>T</kbd>guided tour</span>
       <span><kbd>Esc</kbd>close</span>
     </div>
 
@@ -1026,8 +1173,27 @@ body.is-low-power .grain{ display:none; }
     </div>
 
     <div class="modal__actions">
+      <button class="modal__done modal__done--ghost" id="aboutReset" type="button">Reset camera</button>
       <button class="modal__done" id="aboutDone" type="button">Close</button>
     </div>
+  </div>
+</div>
+
+<div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" hidden>
+  <div class="welcome__card">
+    <span class="eyebrow"><span class="pulse" aria-hidden="true"></span>TerraPulse · climate atlas</span>
+    <h2 id="welcomeTitle">Seventy-four years, one planet.</h2>
+    <p class="welcome__lede">Four indicators, one living globe. Watch the atmosphere thicken, the sea ice retreat and the forests dim as the timeline moves from 1950 to 2024.</p>
+    <ul class="welcome__legend">
+      <li><i class="wdot wdot--co2" aria-hidden="true"></i><span><b>CO₂ shell</b> thickens and turns amber</span></li>
+      <li><i class="wdot wdot--ice" aria-hidden="true"></i><span><b>Ice caps</b> shrink with the September minimum</span></li>
+      <li><i class="wdot wdot--forest" aria-hidden="true"></i><span><b>Forest aura</b> dims toward amber</span></li>
+    </ul>
+    <div class="welcome__actions">
+      <button class="welcome__primary" id="welcomeTour" type="button">Take the guided tour</button>
+      <button class="welcome__ghost" id="welcomeExplore" type="button">Explore freely</button>
+    </div>
+    <p class="welcome__note">Illustrative reconstruction · sources and the full dataset in About.</p>
   </div>
 </div>
 
@@ -1144,6 +1310,20 @@ const dom = {
   storyBody: document.getElementById('storyBody'),
   storyLayer: document.getElementById('storyLayer'),
   storyLayerText: document.getElementById('storyLayerText'),
+  story: document.querySelector('.story'),
+  storyEyebrow: document.getElementById('storyEyebrow'),
+  tourBtn: document.getElementById('tourBtn'),
+  tourStrip: document.getElementById('tourStrip'),
+  tourStep: document.getElementById('tourStep'),
+  tourDots: document.getElementById('tourDots'),
+  tourPrev: document.getElementById('tourPrev'),
+  tourPause: document.getElementById('tourPause'),
+  tourNext: document.getElementById('tourNext'),
+  tourExit: document.getElementById('tourExit'),
+  welcome: document.getElementById('welcome'),
+  welcomeTour: document.getElementById('welcomeTour'),
+  welcomeExplore: document.getElementById('welcomeExplore'),
+  aboutReset: document.getElementById('aboutReset'),
   metricList: document.getElementById('metricList'),
   topbar: document.querySelector('.topbar'),
   slider: document.getElementById('yearSlider'),
@@ -1262,6 +1442,51 @@ const BANDS = [
     }
   }
 ];
+
+/* -----------------------------------------------------------------------------
+   3b. Guided tour — six chapters for a general audience.
+       Each stop names a year, a camera position (spherical) and a short beat.
+   -------------------------------------------------------------------------- */
+const TOUR = [
+  {
+    year: 1950, phi: 1.42, theta: 0.15, radius: 4.0,
+    title: 'A world before the curve',
+    copy: 'Carbon dioxide sits at 311 ppm. The ice is thick, the forests are vast, and no one is measuring the fever yet.'
+  },
+  {
+    year: 1979, phi: 0.98, theta: 0.12, radius: 3.55,
+    title: 'The satellites switch on',
+    copy: 'Continuous sea-ice monitoring begins. The Arctic still looks whole — but the record has started.'
+  },
+  {
+    year: 1998, phi: 1.45, theta: -0.35, radius: 4.1,
+    title: 'The first spike',
+    copy: 'A powerful El Niño lifts the temperature line. It looks like an anomaly; it becomes the trend.'
+  },
+  {
+    year: 2012, phi: 0.68, theta: 0.06, radius: 3.25,
+    title: 'The ice gives way',
+    copy: 'September sea ice falls to 3.6 million km² — less than half its 1950 extent.'
+  },
+  {
+    year: 2016, phi: 1.44, theta: 0.55, radius: 3.9,
+    title: 'The hottest year, then',
+    copy: 'Carbon passes 404 ppm. The last three years are the warmest ever measured.'
+  },
+  {
+    year: 2024, phi: 1.36, theta: 0.1, radius: 4.7,
+    title: 'The choice',
+    copy: '424 ppm, 4.3 million km² of ice, 40.4 million km² of forest. The next decade is being written now.'
+  }
+];
+
+const tour = {
+  active: false,
+  index: 0,
+  paused: false,
+  timer: 0,
+  cam: { radius: 4, phi: 1.42, theta: 0.15 }
+};
 
 /* -----------------------------------------------------------------------------
    4. Metric definitions
@@ -2394,6 +2619,7 @@ function splitWords(text) {
 }
 
 function updateNarrative(year, focus, force = false) {
+  if (tour.active && !force) return;
   const band = bandFor(year);
   const index = BANDS.indexOf(band);
   if (!force && index === currentBand && focus === currentFocus) return;
@@ -2561,6 +2787,7 @@ function stopPlayback() {
 }
 
 function togglePlayback() {
+  if (tour.active) endTour(false);
   if (state.playing) { stopPlayback(); return; }
   if (state.target >= END_YEAR - 0.5) state.target = START_YEAR;
   state.playing = true;
@@ -2612,6 +2839,163 @@ function flyToYear(year) {
   });
 }
 
+/* ---- guided tour runtime ---- */
+function cameraSpherical() {
+  const pos = camera.position;
+  const radius = Math.max(pos.length(), 0.001);
+  return {
+    radius,
+    phi: Math.acos(clamp(pos.y / radius, -1, 1)),
+    theta: Math.atan2(pos.x, pos.z)
+  };
+}
+
+function applyTourCam() {
+  const { radius, phi, theta } = tour.cam;
+  camera.position.set(
+    radius * Math.sin(phi) * Math.sin(theta),
+    radius * Math.cos(phi),
+    radius * Math.sin(phi) * Math.cos(theta)
+  );
+  camera.lookAt(0, 0, 0);
+}
+
+function buildTourDots() {
+  if (!dom.tourDots) return;
+  dom.tourDots.innerHTML = TOUR.map((ch, i) =>
+    `<button class="tour-dot" type="button" data-step="${i}" aria-label="Chapter ${i + 1}: ${ch.title}"></button>`
+  ).join('');
+  dom.tourDots.querySelectorAll('.tour-dot').forEach(btn => {
+    btn.addEventListener('click', () => goToStep(Number(btn.dataset.step)));
+  });
+}
+
+function setTourPausedUI() {
+  dom.tourPause.setAttribute('aria-pressed', String(tour.paused));
+  dom.tourPause.setAttribute('aria-label', tour.paused ? 'Resume tour' : 'Pause tour');
+}
+
+function startTour() {
+  if (!state.ready || introActive) return;
+  if (tour.active) { endTour(); return; }
+  hideWelcome(true);
+  closeModal();
+  tour.active = true;
+  tour.paused = false;
+  document.body.classList.add('is-touring');
+  dom.story.classList.add('is-tour');
+  dom.storyEyebrow.textContent = 'Guided tour';
+  dom.tourBtn.setAttribute('aria-label', 'Exit guided tour');
+  dom.tourBtn.title = 'Exit guided tour';
+  stopPlayback();
+  controls.enabled = false;
+  controls.autoRotate = false;
+  buildTourDots();
+  goToStep(0);
+}
+
+function goToStep(index) {
+  if (!tour.active) return;
+  tour.index = clamp(index, 0, TOUR.length - 1);
+  const ch = TOUR[tour.index];
+  const instant = REDUCED_MOTION;
+
+  Object.assign(tour.cam, cameraSpherical());
+  gsap.killTweensOf(tour.cam);
+  gsap.to(tour.cam, {
+    radius: ch.radius,
+    phi: ch.phi,
+    theta: ch.theta,
+    duration: instant ? 0.001 : 2.4,
+    ease: 'power2.inOut',
+    overwrite: true,
+    onUpdate: applyTourCam
+  });
+
+  gsap.killTweensOf(state);
+  gsap.to(state, {
+    target: ch.year,
+    duration: instant ? 0.001 : 1.6,
+    ease: 'power2.inOut',
+    overwrite: true
+  });
+
+  dom.storyEra.textContent = String(ch.year);
+  dom.storyTitle.textContent = ch.title;
+  dom.storyBody.textContent = ch.copy;
+  dom.storyBody.setAttribute('aria-label', ch.copy);
+  dom.storyLayer.dataset.layer = 'co2';
+  dom.tourStep.textContent = `${tour.index + 1} / ${TOUR.length}`;
+  dom.tourDots.querySelectorAll('.tour-dot').forEach((dot, i) => {
+    dot.setAttribute('aria-current', i === tour.index ? 'true' : 'false');
+  });
+  setTourPausedUI();
+
+  if (!instant) {
+    gsap.fromTo(dom.storyTitle, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' });
+    gsap.fromTo(dom.storyBody, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.55, delay: 0.06, ease: 'power2.out' });
+  }
+
+  scheduleAdvance();
+}
+
+function scheduleAdvance() {
+  clearTimeout(tour.timer);
+  if (!tour.active || tour.paused || REDUCED_MOTION) return;
+  if (tour.index >= TOUR.length - 1) return;
+  tour.timer = window.setTimeout(() => {
+    if (tour.active && !tour.paused) goToStep(tour.index + 1);
+  }, 9000);
+}
+
+function toggleTourPause() {
+  if (!tour.active) return;
+  tour.paused = !tour.paused;
+  setTourPausedUI();
+  if (tour.paused) clearTimeout(tour.timer);
+  else scheduleAdvance();
+}
+
+function endTour(restoreView = true) {
+  if (!tour.active) return;
+  tour.active = false;
+  clearTimeout(tour.timer);
+  document.body.classList.remove('is-touring');
+  dom.story.classList.remove('is-tour');
+  dom.storyEyebrow.textContent = 'Narrative';
+  dom.tourBtn.setAttribute('aria-label', 'Take the guided tour');
+  dom.tourBtn.title = 'Take the guided tour';
+  controls.enabled = true;
+  if (!REDUCED_MOTION && !restoreView) controls.autoRotate = true;
+  if (restoreView) controls.autoRotate = false;
+
+  updateNarrative(state.year, state.focusLayer, true);
+
+  if (restoreView) {
+    Object.assign(tour.cam, cameraSpherical());
+    gsap.killTweensOf(tour.cam);
+    gsap.to(tour.cam, {
+      radius: baseDistance,
+      phi: 1.42,
+      theta: 0.15,
+      duration: REDUCED_MOTION ? 0.001 : 1.6,
+      ease: 'power2.inOut',
+      overwrite: true,
+      onUpdate: applyTourCam,
+      onComplete: () => { if (!REDUCED_MOTION) controls.autoRotate = true; }
+    });
+  }
+}
+
+dom.tourBtn.addEventListener('click', () => {
+  if (tour.active) endTour();
+  else startTour();
+});
+dom.tourPrev.addEventListener('click', () => goToStep(tour.index - 1));
+dom.tourNext.addEventListener('click', () => goToStep(tour.index + 1));
+dom.tourPause.addEventListener('click', toggleTourPause);
+dom.tourExit.addEventListener('click', () => endTour());
+
 const layerState = { co2: 1, ice: 1, forest: 1, cloud: 1 };
 const layerOn = { co2: true, ice: true, forest: true, cloud: true };
 
@@ -2640,7 +3024,19 @@ document.querySelectorAll('.chip[data-layer]').forEach(btn => {
   });
 });
 
+// The vitals are also controls: clicking one reveals and focuses its layer.
+dom.metricList.addEventListener('click', e => {
+  const card = e.target.closest('.metric');
+  if (!card) return;
+  const layer = card.dataset.key === 'ice' ? 'ice'
+    : card.dataset.key === 'forest' ? 'forest' : 'co2';
+  setLayer(layer, true);
+  card.classList.add('is-pulse');
+  window.setTimeout(() => card.classList.remove('is-pulse'), 500);
+});
+
 dom.slider.addEventListener('input', e => {
+  if (tour.active) endTour(false);
   stopPlayback();
   gsap.killTweensOf(state);
   state.target = Number(e.target.value);
@@ -2656,8 +3052,9 @@ dom.speedBtn.addEventListener('click', cycleSpeed);
 dom.shareBtn.addEventListener('click', copyYearLink);
 dom.metricsNote.addEventListener('click', openModal);
 
-dom.resetView.addEventListener('click', () => {
+function resetCamera() {
   if (!state.ready) return;
+  if (tour.active) endTour(false);
   userZoomFactor = 1;
   stopPlayback();
   gsap.to(camera.position, {
@@ -2669,12 +3066,23 @@ dom.resetView.addEventListener('click', () => {
     onUpdate: () => camera.lookAt(0, 0, 0),
     onComplete: () => controls.update()
   });
+}
+
+dom.resetView.addEventListener('click', resetCamera);
+dom.aboutReset.addEventListener('click', () => {
+  closeModal();
+  resetCamera();
 });
 
 /* ---- about modal ---- */
 let modalOpen = false;
+let tourPausedByModal = false;
 function openModal() {
   modalOpen = true;
+  if (tour.active && !tour.paused) {
+    tourPausedByModal = true;
+    toggleTourPause();
+  }
   dom.aboutModal.classList.add('is-open');
   if (dom.app) dom.app.inert = true;
   gsap.fromTo(dom.aboutModal, { opacity: 0 }, { opacity: 1, duration: 0.3 });
@@ -2691,6 +3099,10 @@ function closeModal() {
       dom.aboutModal.classList.remove('is-open');
       dom.aboutModal.style.opacity = '';
       if (dom.app) dom.app.inert = false;
+      if (tourPausedByModal) {
+        tourPausedByModal = false;
+        if (tour.active) toggleTourPause();
+      }
       dom.aboutBtn.focus({ preventScroll: true });
     }
   });
@@ -2702,6 +3114,39 @@ dom.aboutModal.addEventListener('click', e => {
   if (e.target === dom.aboutModal) closeModal();
 });
 
+/* ---- first-run welcome ---- */
+function showWelcome() {
+  if (!dom.welcome || tour.active) return;
+  dom.welcome.hidden = false;
+  if (dom.app) dom.app.inert = true;
+  dom.welcomeTour.focus({ preventScroll: true });
+}
+
+function hideWelcome(remember = true) {
+  if (!dom.welcome || dom.welcome.hidden) return;
+  dom.welcome.hidden = true;
+  if (dom.app) dom.app.inert = false;
+  if (remember) {
+    try { localStorage.setItem('terrapulse.welcome.v1', '1'); } catch (err) { /* file:// */ }
+  }
+}
+
+function maybeShowWelcome() {
+  let seen = false;
+  try { seen = localStorage.getItem('terrapulse.welcome.v1') === '1'; } catch (err) { /* file:// */ }
+  const force = PARAMS.get('welcome') === '1';
+  if (force || (!seen && PARAMS.get('intro') !== '0')) showWelcome();
+}
+
+dom.welcomeTour.addEventListener('click', () => {
+  hideWelcome(true);
+  startTour();
+});
+dom.welcomeExplore.addEventListener('click', () => {
+  hideWelcome(true);
+  dom.tourBtn.focus({ preventScroll: true });
+});
+
 /* ---- keyboard ---- */
 const isTextEntry = el => !!(el && (
   el.isContentEditable ||
@@ -2711,27 +3156,60 @@ const isTextEntry = el => !!(el && (
 ));
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeModal(); return; }
+  // Escape closes the topmost layer.
+  if (e.key === 'Escape') {
+    if (modalOpen) { closeModal(); return; }
+    if (dom.welcome && !dom.welcome.hidden) {
+      hideWelcome(true);
+      dom.tourBtn.focus({ preventScroll: true });
+      return;
+    }
+    if (tour.active) { endTour(); return; }
+    return;
+  }
+
   if (modalOpen) return;
+  if (dom.welcome && !dom.welcome.hidden) return;
 
   const el = e.target instanceof HTMLElement ? e.target : null;
   // A focused button, link or checkbox owns Space — never hijack its activation.
   const ownsSpace = !!(el && el.closest(
     'button, a[href], [role="button"], input[type="checkbox"], input[type="radio"], input[type="submit"]'
   ));
+  const textEntry = isTextEntry(el);
+
+  if (tour.active) {
+    if (e.code === 'Space' && !ownsSpace && !textEntry) {
+      e.preventDefault();
+      if (!e.repeat) toggleTourPause();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      goToStep(tour.index + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      goToStep(tour.index - 1);
+    } else if (e.key.toLowerCase() === 't') {
+      e.preventDefault();
+      endTour();
+    }
+    return;
+  }
 
   if (e.code === 'Space') {
-    if (ownsSpace || isTextEntry(el)) return;
+    if (ownsSpace || textEntry) return;
     e.preventDefault();
     if (!e.repeat) togglePlayback();
     return;
   }
 
   // Native range inputs and text fields keep their own arrow/number keys.
-  if (isTextEntry(el) || (el && el.tagName === 'INPUT')) return;
+  if (textEntry || (el && el.tagName === 'INPUT')) return;
   if (e.repeat) return;
 
-  if (e.key === 'ArrowRight') {
+  if (e.key.toLowerCase() === 't') {
+    e.preventDefault();
+    startTour();
+  } else if (e.key === 'ArrowRight') {
     e.preventDefault();
     stopPlayback();
     setYear(Math.round(state.target) + 1);
@@ -2795,7 +3273,7 @@ function onResize() {
   // Preserve the user's zoom relative to the new framing. Never move the camera
   // while the GSAP intro is flying it in — the tween owns the position.
   userZoomFactor = clamp((camera.position.length() / previousBase) || 1, 0.6, 3);
-  if (state.ready && !introActive) {
+  if (state.ready && !introActive && !tour.active) {
     const direction = camera.position.clone().normalize();
     camera.position.copy(direction.multiplyScalar(baseDistance * userZoomFactor));
   }
@@ -2952,6 +3430,7 @@ function revealScene() {
     dom.loader.style.display = 'none';
     controls.enabled = true;
     if (!SKIP_INTRO) controls.autoRotate = true;
+    window.setTimeout(maybeShowWelcome, 500);
   };
 
   if (SKIP_INTRO) {
@@ -3071,6 +3550,7 @@ async function boot() {
   if (PARAMS.get('debug') === '1') {
     window.__tp = {
       THREE, scene, camera, controls, state, renderer, composer, bloomPass,
+      tour, cameraSpherical,
       get baseDistance() { return baseDistance; }
     };
   }

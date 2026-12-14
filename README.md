@@ -8,6 +8,9 @@ no runtime API calls — a Three.js globe driven by a pre-baked climate series.
 - Four indicators on one living globe: atmospheric CO₂, global temperature anomaly,
   Arctic sea-ice minimum and global forest cover.
 - Scrub, play or jump through 20 key-year anchors; every visual interpolates smoothly.
+- A **six-chapter guided tour** with cinematic camera moves, chapter dots and auto-advance
+  (pause, step or leave at any time).
+- A **first-run welcome** that explains the three visual encodings and offers the tour.
 - A **data appendix** in the About dialog lists the full series, with a JSON download.
 - A **shareable URL** (`?year=2015`) and a copy-link button.
 - Playback speed control (1× / 2× / 4×).
@@ -57,13 +60,32 @@ No environment variables, no server, no database. Everything runs in the browser
 | Scroll / pinch | Zoom |
 | Timeline slider | Scrub 1950 → 2024 |
 | Play button / `Space` | Animate the timeline |
+| Tour button / `T` | Start or leave the guided tour |
 | `1×` button / `S` | Playback speed 1× → 2× → 4× |
 | Decade ticks | Jump to that year |
 | Layer chips / `1`–`4` | Toggle CO₂ shell, ice, forest aura, clouds |
-| `←` `→` | Step one year |
+| Vital cards | Reveal and focus that indicator's layer |
+| `←` `→` | Step one year (during the tour: previous / next chapter) |
+| `Space` during tour | Pause or resume auto-advance |
 | Share icon | Copy a link to the current year |
 | Reset icon | Return the camera to the intro framing |
-| `Esc` | Close the About dialog |
+| `Esc` | Close the About dialog, welcome or tour |
+
+## Guided tour
+
+Six chapters, each moving the camera and the year together:
+
+1. **1950 · A world before the curve** — 311 ppm, a full globe.
+2. **1979 · The satellites switch on** — tilt to the Arctic.
+3. **1998 · The first spike** — the El Niño year.
+4. **2012 · The ice gives way** — close on the September record low.
+5. **2016 · The hottest year, then** — back to the full globe.
+6. **2024 · The choice** — pull back to the present.
+
+Chapters advance every 9 seconds, stop at the last, and can be paused, stepped or left
+from the strip inside the narrative panel. The camera is driven by GSAP spherical tweens;
+`prefers-reduced-motion` makes the moves instant and disables auto-advance. Leaving the
+tour restores the normal narrative and the default framing.
 
 ## Project structure
 
@@ -134,7 +156,11 @@ This is a storytelling visualisation, not a scientific instrument.
   (`<caption>`, `scope` headers, current-row highlight) and as a **JSON download**.
 - A visually hidden `aria-live` region announces the year and all four values once
   scrubbing settles.
-- Keyboard-first controls (`Space`, arrows, `1`–`4`, `S`, `Esc`).
+- Keyboard-first controls (`Space`, arrows, `1`–`4`, `S`, `T`, `Esc`).
+- The welcome, tour and About dialog are all keyboard-navigable; dialogs trap focus with
+  `inert`, move focus in, and return it to their trigger.
+- The guided tour is also fully operable from the narrative panel (previous, pause/play,
+  next, exit, chapter dots).
 - The dialog traps focus with `inert`, returns focus to the trigger, and has a second
   Close action at the bottom of long content.
 - `prefers-reduced-motion` skips the intro, auto-rotation and grain.
@@ -169,6 +195,7 @@ This is a storytelling visualisation, not a scientific instrument.
 | Query | Effect |
 | --- | --- |
 | `?intro=0` | Skip the fly-in (also used for reduced-motion users) |
+| `?welcome=1` | Force the first-run welcome even if already dismissed |
 | `?year=2024` | Start on a given year |
 | `?bloom=0` | Disable the bloom pass |
 | `?debug=1` | Expose a read-only `window.__tp` handle for inspection |

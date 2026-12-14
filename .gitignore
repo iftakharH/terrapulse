@@ -8,3 +8,7 @@ Thumbs.db
 # local environment
 .env
 .env.*
+
+# python bytecode
+__pycache__/
+*.pyc

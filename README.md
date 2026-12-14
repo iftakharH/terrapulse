@@ -3,6 +3,8 @@
 An interactive 3D atlas of the climate record, 1950–2024. One HTML file, no build step,
 no runtime API calls — a Three.js globe driven by a pre-baked climate series.
 
+![TerraPulse at 2024](assets/screenshot-desktop.webp)
+
 ## What it does
 
 - Four indicators on one living globe: atmospheric CO₂, global temperature anomaly,
@@ -52,6 +54,13 @@ output directory to `/`.
 
 No environment variables, no server, no database. Everything runs in the browser.
 
+### After the domain is known
+
+- Make `og:image` / `twitter:image` absolute, and add `og:url` plus
+  `<link rel="canonical">`.
+- Add a `sitemap.xml` with the production URL and reference it from `robots.txt`.
+- Verify the live `_headers` (CSP and cache) and run a link-preview validator.
+
 ## Controls
 
 | Input | Action |
@@ -87,20 +96,39 @@ from the strip inside the narrative panel. The camera is driven by GSAP spherica
 `prefers-reduced-motion` makes the moves instant and disables auto-advance. Leaving the
 tour restores the normal narrative and the default framing.
 
+![The guided tour at the 2012 Arctic chapter](assets/screenshot-tour.webp)
+
 ## Project structure
 
 ```
-index.html          All markup, CSS, shaders and JS (single file)
-data/climate.json   Pre-baked climate series + sources metadata
-_headers            Cloudflare Pages security & cache headers
-LICENSE             MIT
-README.md           This file
+index.html            All markup, CSS, shaders and JS (single file)
+data/climate.json     Pre-baked climate series + sources metadata
+assets/               Icons, OG image and README screenshots (generated)
+site.webmanifest      Installable-app manifest
+robots.txt            Crawler policy (add a Sitemap line once deployed on a domain)
+_headers              Cloudflare Pages security & cache headers
+scripts/make_assets.py  Optional asset generator (Pillow; not needed at runtime)
+LICENSE               MIT
+README.md             This file
 ```
 
 Textures are loaded from unpkg (three-globe example assets) and the libraries from
 jsDelivr / Google Fonts. Procedural fallbacks (a noise-based planet, a generated cloud
 map, a canvas topology map) are built at runtime, so the scene still renders if any
 CDN image is blocked.
+
+## Sharing & installing
+
+- **Share card** — *About → Save share card* composes a 1200×630 PNG from the live WebGL
+  frame, the year and the four values, then downloads it as `terrapulse-<year>.png`.
+- **Copy year link** — the topbar link icon copies a `?year=` URL. The address bar updates
+  as the timeline moves.
+- **Installable** — `site.webmanifest`, 192/512/maskable icons and an Apple touch icon
+  are included; supported browsers can add TerraPulse to the home screen.
+- **Rich previews** — Open Graph and Twitter tags point at `assets/og.jpg`; a `WebApplication`
+  JSON-LD block describes the app.
+- **Regenerate assets** (optional):
+  `python scripts/make_assets.py --og shot.png --shots desktop.png mobile.png tour.png`
 
 ## Data schema
 
@@ -189,6 +217,8 @@ This is a storytelling visualisation, not a scientific instrument.
 - On very short screens the decorative sparklines are dropped before any panel can collide.
 - Tested at 1920×1080, 1440×900, 1024×600, 1024×560, 1024×1366, 844×390, 768×1024,
   390×844, 360×640 and 320×568.
+
+<img src="assets/screenshot-mobile.webp" alt="TerraPulse on a 390px phone" width="300" />
 
 ## Debug / demo parameters
 

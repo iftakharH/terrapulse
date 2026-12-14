@@ -9,6 +9,22 @@
 <meta property="og:title" content="TerraPulse — A Climate Atlas" />
 <meta property="og:description" content="Scrub seventy-four years of climate data across a living 3D Earth." />
 <meta property="og:type" content="website" />
+<meta property="og:site_name" content="TerraPulse" />
+<meta property="og:image" content="./assets/og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="TerraPulse globe beside the 2024 climate indicators." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="TerraPulse — A Climate Atlas" />
+<meta name="twitter:description" content="Scrub seventy-four years of climate data across a living 3D Earth." />
+<meta name="twitter:image" content="./assets/og.jpg" />
+<meta name="twitter:image:alt" content="TerraPulse globe beside the 2024 climate indicators." />
+<meta name="application-name" content="TerraPulse" />
+<meta name="apple-mobile-web-app-title" content="TerraPulse" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="robots" content="index,follow" />
+<link rel="manifest" href="./site.webmanifest" />
+<link rel="apple-touch-icon" href="./assets/icon-180.png" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='30%25'%3E%3Cstop offset='0' stop-color='%237ff3ff'/%3E%3Cstop offset='0.55' stop-color='%232f8fff'/%3E%3Cstop offset='1' stop-color='%23051020'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Cellipse cx='32' cy='32' rx='30' ry='10' fill='none' stroke='%23a9ecff' stroke-opacity='.55' stroke-width='2'/%3E%3C/svg%3E" />
 
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -573,7 +589,7 @@ svg{ display:block; }
   letter-spacing:.06em; color:#7fc8ea; border-bottom:1px dotted rgba(127,200,234,.4);
 }
 .modal__download:hover{ color:#c6f2ff; text-decoration:none; border-bottom-color:currentColor; }
-.modal__actions{ margin-top:20px; display:flex; justify-content:flex-end; gap:8px; }
+.modal__actions{ margin-top:20px; display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
 .modal__done{
   padding:9px 18px; border-radius:999px;
   border:1px solid var(--stroke-strong); background:rgba(126,190,255,.08);
@@ -954,6 +970,20 @@ body.is-touring .tour-btn{ background:color-mix(in srgb, var(--cyan) 20%, transp
   .grain{ display:none; }
 }
 </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "TerraPulse",
+  "description": "An interactive 3D atlas of the climate record: CO₂, temperature, Arctic sea ice and forest cover, 1950–2024.",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Any modern browser",
+  "browserRequirements": "Requires JavaScript and WebGL2",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "about": { "@type": "Thing", "name": "Climate change" }
+}
+</script>
 </head>
 <body class="is-booting">
 
@@ -1173,6 +1203,7 @@ body.is-touring .tour-btn{ background:color-mix(in srgb, var(--cyan) 20%, transp
     </div>
 
     <div class="modal__actions">
+      <button class="modal__done modal__done--ghost" id="saveCard" type="button">Save share card</button>
       <button class="modal__done modal__done--ghost" id="aboutReset" type="button">Reset camera</button>
       <button class="modal__done" id="aboutDone" type="button">Close</button>
     </div>
@@ -1324,6 +1355,7 @@ const dom = {
   welcomeTour: document.getElementById('welcomeTour'),
   welcomeExplore: document.getElementById('welcomeExplore'),
   aboutReset: document.getElementById('aboutReset'),
+  saveCard: document.getElementById('saveCard'),
   metricList: document.getElementById('metricList'),
   topbar: document.querySelector('.topbar'),
   slider: document.getElementById('yearSlider'),
@@ -2828,6 +2860,114 @@ async function copyYearLink() {
   showToast(copied ? `Link copied — ${Math.round(state.year)}` : 'Copy failed — use the address bar');
 }
 
+async function exportShareCard() {
+  if (document.fonts && document.fonts.ready) {
+    try { await document.fonts.ready; } catch (err) { /* keep system fonts */ }
+  }
+  // Grab the live WebGL frame synchronously before the browser clears it.
+  if (!state.contextLost) composer.render();
+
+  const W = 1200, H = 630;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const s = sampleSeries(state.year);
+  const year = Math.round(state.year);
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#081422');
+  bg.addColorStop(1, '#02040a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Live globe, anchored right
+  const src = renderer.domElement;
+  const scale = (H / src.height) * 1.06;
+  const sw = src.width * scale;
+  const sh = src.height * scale;
+  ctx.drawImage(src, W - sw + 240, (H - sh) / 2, sw, sh);
+
+  // Left shade for the type
+  const shade = ctx.createLinearGradient(0, 0, 800, 0);
+  shade.addColorStop(0, 'rgba(3,7,14,0.97)');
+  shade.addColorStop(0.6, 'rgba(3,7,14,0.9)');
+  shade.addColorStop(1, 'rgba(3,7,14,0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 800, H);
+
+  // Bottom shade
+  const foot = ctx.createLinearGradient(0, H * 0.62, 0, H);
+  foot.addColorStop(0, 'rgba(2,4,10,0)');
+  foot.addColorStop(1, 'rgba(2,4,10,0.8)');
+  ctx.fillStyle = foot;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#e9f2ff';
+  ctx.font = '600 19px "Space Grotesk", "Segoe UI", sans-serif';
+  let tx = 64;
+  for (const ch of 'TERRAPULSE') {
+    ctx.fillText(ch, tx, 84);
+    tx += ctx.measureText(ch).width + 5;
+  }
+
+  const yearGrad = ctx.createLinearGradient(0, 160, 0, 300);
+  yearGrad.addColorStop(0, '#ffffff');
+  yearGrad.addColorStop(1, '#6fc9ff');
+  ctx.fillStyle = yearGrad;
+  ctx.font = '700 128px "Space Grotesk", "Segoe UI", sans-serif';
+  ctx.fillText(String(year), 60, 282);
+
+  ctx.fillStyle = '#8fb3d2';
+  ctx.font = '400 20px "Space Grotesk", "Segoe UI", sans-serif';
+  ctx.fillText('A climate atlas · 1950 — 2024', 66, 322);
+
+  ctx.strokeStyle = 'rgba(92,225,255,0.36)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(66, 356);
+  ctx.lineTo(520, 356);
+  ctx.stroke();
+
+  const items = [
+    ['ATMOSPHERIC CO₂', s.co2.toFixed(1), 'ppm'],
+    ['TEMPERATURE', fmtSigned(s.temp, 2), '°C'],
+    ['ARCTIC SEA ICE', s.ice.toFixed(2), 'Mkm²'],
+    ['FOREST COVER', s.forest.toFixed(1), 'Mkm²']
+  ];
+  items.forEach(([label, value, unit], i) => {
+    const x = 66 + (i % 2) * 256;
+    const y = 404 + Math.floor(i / 2) * 86;
+    ctx.fillStyle = '#5b6e88';
+    ctx.font = '500 11px "IBM Plex Mono", Consolas, monospace';
+    ctx.fillText(label, x, y);
+    ctx.fillStyle = '#e9f2ff';
+    ctx.font = '600 32px "Space Grotesk", "Segoe UI", sans-serif';
+    ctx.fillText(value, x, y + 38);
+    const vw = ctx.measureText(value).width;
+    ctx.fillStyle = '#8ea4bf';
+    ctx.font = '400 14px "Space Grotesk", "Segoe UI", sans-serif';
+    ctx.fillText(unit, x + vw + 7, y + 38);
+  });
+
+  ctx.fillStyle = '#5b6e88';
+  ctx.font = '400 12px "IBM Plex Mono", Consolas, monospace';
+  ctx.fillText('Illustrative reconstruction · NOAA · NASA · NSIDC · FAO', 66, 592);
+
+  c.toBlob(blob => {
+    if (!blob) { showToast('Could not render the card'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `terrapulse-${year}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast(`Share card saved — ${year}`);
+  }, 'image/png');
+}
+
 function flyToYear(year) {
   stopPlayback();
   gsap.killTweensOf(state);
@@ -3065,6 +3205,7 @@ dom.playBtn.addEventListener('click', togglePlayback);
 dom.speedBtn.addEventListener('click', cycleSpeed);
 dom.shareBtn.addEventListener('click', copyYearLink);
 dom.metricsNote.addEventListener('click', openModal);
+dom.saveCard.addEventListener('click', exportShareCard);
 
 function resetCamera() {
   if (!state.ready) return;
